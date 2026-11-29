@@ -400,6 +400,7 @@ html,body{font-family:var(--font);background:var(--bg);color:var(--text);min-hei
 .grp-chip{font-size:12px;font-weight:700;padding:6px 11px;border-radius:20px;border:1.5px solid #c7b9f5;background:transparent;color:#6d28d9;cursor:pointer;font-family:var(--font)}
 .grp-chip.on{background:#6d28d9;border-color:#6d28d9;color:#fff}
 .cat-btn.nogrp{border-color:#f59e0b;background:#f59e0b;color:#fff}
+.cs-ghead{display:flex;justify-content:space-between;align-items:center;font-size:12px;font-weight:700;color:#6d28d9;background:rgba(109,40,217,.07);border-radius:8px;padding:6px 10px;margin:10px 0 2px}
 .catbar-hint{font-size:12px;color:var(--accent);margin-top:10px;line-height:1.45}
 .cat-pair{display:flex;gap:4px;flex-shrink:0}
 .cat-sheet-bg{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:300;display:flex;align-items:flex-end;justify-content:center}
@@ -1904,34 +1905,50 @@ function renderCatStats(){
   const k=curMk();
   const card=cardTx.filter(t=>t.date&&t.date.slice(0,7)===k);
   const bank=bankTx.filter(t=>t.date&&t.date.slice(0,7)===k);
+  // 대분류별로 먼저 나누고 그 안에서 분류항목별로 묶음 → 대분류가 다르면 같은 이름이어도 따로
+  // 카드결제의 대분류는 '카드', 대분류를 안 정한 입출금은 '대분류 없음'
+  const gOf=(src,t)=>src==='card'?'카드':(t.grp||'');
+  const SEP='\u0001';
   const by={};
-  const add=(name,kind,amt)=>{const o=by[name]||(by[name]={card:0,out:0,inn:0,cnt:0});o[kind]+=amt||0;o.cnt++;};
-  card.forEach(t=>add(t.cat||'',`card`,t.amount));
-  bank.forEach(t=>add(t.cat||'',t.type==='입금'?'inn':'out',t.amount));
-  const rows=Object.entries(by).filter(([n])=>n).map(([n,o])=>({...o,n,spend:o.card+o.out})).sort((a,b)=>(b.spend-a.spend)||(b.inn-a.inn));
-  const un=by['']||{card:0,out:0,inn:0,cnt:0};
-  csNames=rows.map(r=>r.n);
-  const totSpend=rows.reduce((s,r)=>s+r.spend,0);
+  const add=(g,name,kind,amt)=>{const key=g+SEP+name;const o=by[key]||(by[key]={g,n:name,key,card:0,out:0,inn:0,cnt:0});o[kind]+=amt||0;o.cnt++;};
+  card.forEach(t=>{if(t.cat)add(gOf('card',t),t.cat,'card',t.amount);});
+  bank.forEach(t=>{if(t.cat)add(gOf('bank',t),t.cat,t.type==='입금'?'inn':'out',t.amount);});
+  const un={card:0,out:0,inn:0,cnt:0};
+  card.forEach(t=>{if(!t.cat){un.card+=t.amount||0;un.cnt++;}});
+  bank.forEach(t=>{if(!t.cat){un[t.type==='입금'?'inn':'out']+=t.amount||0;un.cnt++;}});
+  const gOrder=[...GRPS,''];
+  const rows=Object.values(by).map(o=>({...o,spend:o.card+o.out}))
+    .sort((a,b)=>(gOrder.indexOf(a.g)-gOrder.indexOf(b.g))||(b.spend-a.spend)||(b.inn-a.inn));
+  csNames=rows.map(r=>r.key);
+  const totSpend=rows.filter(r=>r.g!=='수입').reduce((s,r)=>s+r.spend,0);
+  const totInc=rows.filter(r=>r.g==='수입').reduce((s,r)=>s+r.inn-r.out,0);
   const maxS=Math.max(1,...rows.map(r=>r.spend)),maxI=Math.max(1,...rows.map(r=>r.inn));
   let h=`<div class="fcard"><div class="fcard-head cd-head"><span class="cd-name">📊 ${curM+1}월 항목별 통계</span><button class="cat-sm ghost" style="padding:5px 10px;font-size:12px" onclick="openCatSheet()">항목 관리</button></div>`;
   if(!rows.length){
     h+=`<div class="empty" style="padding:16px 0">${cats.length?'카드·입출금 옆 <b>분류</b> 버튼으로 항목을 지정하면 여기에 모여요':'먼저 <b>항목 관리</b>에서 분류 항목을 만들어 주세요'}</div>`;
   }else{
+    let lastG=null;
     h+=rows.map((r,ri)=>{
+      let head='';
+      if(r.g!==lastG){lastG=r.g;
+        const gs=rows.filter(x=>x.g===r.g);
+        const gt=r.g==='수입'?gs.reduce((s,x)=>s+x.inn-x.out,0):gs.reduce((s,x)=>s+x.spend,0);
+        head=`<div class="cs-ghead"><span>${r.g?esc(r.g):'⚠ 대분류 없음'}</span><b class="${r.g==='수입'?'bk-in':''}">${fmt(gt)}</b></div>`;}
       const parts=[];if(r.card)parts.push(`카드 ${fmt(r.card)}`);if(r.out)parts.push(`출금 ${fmt(r.out)}`);if(r.inn)parts.push(`입금 ${fmt(r.inn)}`);
       const main=r.spend?fmt(r.spend):`<span class="bk-in">+${fmt(r.inn)}</span>`;
-      const pct=r.spend&&totSpend?` · ${Math.round(r.spend/totSpend*100)}%`:'';
-      const op=csOpen.has(r.n);
+      const pct=r.g!=='수입'&&r.spend&&totSpend?` · ${Math.round(r.spend/totSpend*100)}%`:'';
+      const op=csOpen.has(r.key);
       let det='';
       if(op){
-        const items=[...card.filter(t=>t.cat===r.n).map(t=>({at:t.at||0,d:t.date,name:t.merchant,kind:'💳 '+(t.card||''),amt:t.amount,cls:t.cancel?' red':''})),
-          ...bank.filter(t=>t.cat===r.n).map(t=>({at:t.at||0,d:t.date,name:bankLabel(t)||t.memo||t.type,kind:'🏦 '+bankOf(t)+' '+t.type,amt:t.amount||0,cls:t.type==='입금'?' bk-in':''}))].sort((a,b)=>b.at-a.at);
+        const hit=(src,t)=>t.cat===r.n&&gOf(src,t)===r.g;
+        const items=[...card.filter(t=>hit('card',t)).map(t=>({at:t.at||0,d:t.date,name:t.merchant,kind:'💳 '+(t.card||''),amt:t.amount,cls:t.cancel?' red':''})),
+          ...bank.filter(t=>hit('bank',t)).map(t=>({at:t.at||0,d:t.date,name:bankLabel(t)||t.memo||t.type,kind:'🏦 '+bankOf(t)+' '+t.type,amt:t.amount||0,cls:t.type==='입금'?' bk-in':''}))].sort((a,b)=>b.at-a.at);
         det=`<div class="cs-det">`+items.map(x=>{const dd=new Date(x.at||x.d);
           return `<div class="cs-det-row"><span class="cs-det-d">${dd.getMonth()+1}/${dd.getDate()}</span><span class="cs-det-n">${esc(x.name||'')}<small>${esc(x.kind)}</small></span><span class="cs-det-a${x.cls}">${fmt(x.amt)}</span></div>`;}).join('')+`</div>`;
       }
-      return `<div class="cs-row cs-tap${op?' open':''}" onclick="csToggle(${ri})"><span class="cs-name">${op?'▾':'▸'} ${esc(r.n)}</span><span class="cs-val">${main}</span><div class="cs-bar"><div style="width:${(r.spend?r.spend/maxS:r.inn/maxI)*100}%;${r.spend?'':'background:#2563eb'}"></div></div><span class="cs-sub">${r.cnt}건 · ${parts.join(' · ')}${pct}</span></div>`+det;
+      return head+`<div class="cs-row cs-tap${op?' open':''}" onclick="csToggle(${ri})"><span class="cs-name">${op?'▾':'▸'} ${esc(r.n)}</span><span class="cs-val">${main}</span><div class="cs-bar"><div style="width:${(r.spend?r.spend/maxS:r.inn/maxI)*100}%;${r.spend?'':'background:#2563eb'}"></div></div><span class="cs-sub">${r.cnt}건 · ${parts.join(' · ')}${pct}</span></div>`+det;
     }).join('');
-    h+=`<div class="cs-row" style="border-top:1px solid var(--border)"><span class="cs-name">분류된 지출 합계</span><span class="cs-val">${fmt(totSpend)}</span>${un.cnt?`<span class="cs-sub">미분류 ${un.cnt}건 (카드 ${fmt(un.card)} · 출금 ${fmt(un.out)} · 입금 ${fmt(un.inn)})</span>`:''}</div>`;
+    h+=`<div class="cs-row" style="border-top:1px solid var(--border)"><span class="cs-name">분류된 지출 합계</span><span class="cs-val">${fmt(totSpend)}</span>${totInc?`<span class="cs-sub">분류된 수입 <span class="bk-in">${fmt(totInc)}</span></span>`:''}${un.cnt?`<span class="cs-sub">미분류 ${un.cnt}건 (카드 ${fmt(un.card)} · 출금 ${fmt(un.out)} · 입금 ${fmt(un.inn)})</span>`:''}</div>`;
   }
   el.innerHTML=h+`</div>`;
 }
