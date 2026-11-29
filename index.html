@@ -182,6 +182,9 @@ html,body{font-family:var(--font);background:var(--bg);color:var(--text);min-hei
 .chart-bar.inc.cur{background:#16a34a}
 .chart-bar.exp{background:rgba(220,38,38,.3)}
 .chart-bar.exp.cur{background:#dc2626}
+.chart-bar.exp.stk{background:none;display:flex;flex-direction:column-reverse;overflow:hidden;opacity:.4}
+.chart-bar.exp.stk.cur{opacity:1}
+.stk-seg{width:100%;flex:none}
 .chart-val{position:absolute;left:0;right:0;text-align:center;font-size:9px;font-weight:700;color:var(--muted);white-space:nowrap}
 .chart-labels{display:flex;margin-top:4px}
 .chart-lab{flex:1 0 56px;text-align:center;font-size:10px;color:var(--muted);font-weight:700;line-height:1.25}
@@ -397,8 +400,8 @@ html,body{font-family:var(--font);background:var(--bg);color:var(--text);min-hei
 .catbar-t{font-size:14px;font-weight:700;color:var(--text)}
 .grp-chips{display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap}
 .grp-chips .lbl{font-size:12px;color:var(--muted);align-self:center;margin-right:2px}
-.grp-chip{font-size:12px;font-weight:700;padding:6px 11px;border-radius:20px;border:1.5px solid #c7b9f5;background:transparent;color:#6d28d9;cursor:pointer;font-family:var(--font)}
-.grp-chip.on{background:#6d28d9;border-color:#6d28d9;color:#fff}
+.grp-chip{font-size:12px;font-weight:700;padding:6px 11px;border-radius:20px;border:1.5px solid var(--gc);background:transparent;color:var(--gc);cursor:pointer;font-family:var(--font)}
+.grp-chip.on{background:var(--gc);color:#fff}
 .cat-btn.nogrp{border-color:#f59e0b;background:#f59e0b;color:#fff}
 .cs-ghead{display:flex;justify-content:space-between;align-items:center;font-size:12px;font-weight:700;color:#6d28d9;background:rgba(109,40,217,.07);border-radius:8px;padding:6px 10px;margin:10px 0 2px}
 .catbar-hint{font-size:12px;color:var(--accent);margin-top:10px;line-height:1.45}
@@ -867,7 +870,8 @@ if(!stocks.length) stocks=[
 ];
 
 // ── 유틸 ──
-const CC={'카드':'#7c3aed','식비':'#2d6a22','교통':'#2563eb','쇼핑':'#db2777','문화':'#d97706','의료':'#059669','기타':'#6b7280','수입':'#2563eb','고정지출':'#888077'};
+const GRP_COLOR={'카드':'#dc2626','고정지출':'#2563eb','생활비':'#f59e0b','수입':'#16a34a'};
+const CC={'카드':'#dc2626','생활비':'#f59e0b','식비':'#2d6a22','교통':'#2563eb','쇼핑':'#db2777','문화':'#d97706','의료':'#059669','기타':'#6b7280','수입':'#2563eb','고정지출':'#2563eb'};
 const CI={'카드':'💳','식비':'🍚','교통':'🚌','쇼핑':'🛍','문화':'🎬','의료':'💊','기타':'📦','수입':'💰','고정지출':'📋'};
 const EMOJIS=['😀','🍔','🍜','🍕','🍺','☕','🛒','👕','💄','🚗','🏠','💡','📱','🎮','🎁','💊','🏋️','✈️','🐶','🌿','💰','🎓','🔧','📚'];
 const PAL=['#2563eb','#16a34a','#f59e0b','#db2777','#7c3aed','#0891b2','#ea580c','#65a30d','#dc2626','#0d9488','#9333ea','#ca8a04'];
@@ -892,7 +896,7 @@ window.goPage=function(p){
   curPage=p;
   try{localStorage.setItem('last_page',p);}catch(e){}
   // 포트폴리오 탭일 때 상단 요약 숨김
-  document.getElementById('summaryArea').style.display=p>=4?'none':'block';
+  document.getElementById('summaryArea').style.display=p>=3?'none':'block';   // 리포트·카드/입출금·포트폴리오에서는 숨김
   for(let i=0;i<6;i++){
     document.getElementById('tab-'+i).className=i===p?'tab active':'tab';
     document.getElementById('page-'+i).style.display=i===p?'flex':'none';
@@ -1227,7 +1231,12 @@ async function renderReport(resetScroll=true){
   // ── 월별 집계 (누적 전체) ──
   const allExp=oldExp.concat(cbExp);
   const expByMonth={};
-  allExp.forEach(t=>{const k=t.date.slice(0,7);expByMonth[k]=(expByMonth[k]||0)+t.amount;});
+  const STK=['고정지출','카드','생활비','기타'];             // 지출 막대 쌓는 순서(아래부터)
+  const STK_C={...GRP_COLOR,'기타':'#9ca3af'};
+  const expByMG={};
+  allExp.forEach(t=>{const k=t.date.slice(0,7);expByMonth[k]=(expByMonth[k]||0)+t.amount;
+    const g=STK.includes(t.cat)?t.cat:'기타';const o=expByMG[k]||(expByMG[k]={});o[g]=(o[g]||0)+t.amount;});
+  const hasEtc=Object.values(expByMG).some(o=>(o['기타']||0)>0);
 
   // 차트 구간: 가장 오래된 기록 ~ (오늘/보고있는 달 중 늦은 달), 최소 6개월, 최대 60개월
   const keys=[...Object.keys(expByMonth),...Object.keys(incMap)];
@@ -1263,7 +1272,10 @@ async function renderReport(resetScroll=true){
       const hi=Math.max(d.exp,d.inc)/top*100;
       return `<div class="chart-col2"><div class="chart-bars">`+
         `<div class="chart-bar inc${d.k===key?' cur':''}" style="height:${barH(d.inc)}"></div>`+
-        `<div class="chart-bar exp${d.k===key?' cur':''}" style="height:${barH(d.exp)}"></div>`+
+        `<div class="chart-bar exp stk${d.k===key?' cur':''}" style="height:${barH(d.exp)}">`+
+          (()=>{const o=expByMG[d.k]||{};const pos=STK.map(g=>[g,Math.max(0,o[g]||0)]);const sum=pos.reduce((s,x)=>s+x[1],0)||1;
+            return pos.filter(x=>x[1]>0).map(([g,v])=>`<div class="stk-seg" style="height:${(v/sum*100).toFixed(2)}%;background:${STK_C[g]}"></div>`).join('');})()+
+        `</div>`+
         `</div>${d.exp>0?`<span class="chart-val" style="bottom:calc(${hi.toFixed(2)}% + 3px)">${fmtWonToMan(d.exp)}</span>`:''}</div>`;
     }).join('')+`</div>`;
   document.getElementById('chartLabels').innerHTML=data.map(d=>{
@@ -1272,7 +1284,7 @@ async function renderReport(resetScroll=true){
   }).join('');
   document.getElementById('chartLegend').innerHTML=
     `<div class="legend-item"><div class="legend-dot" style="background:#16a34a"></div>수입</div>`+
-    `<div class="legend-item"><div class="legend-dot" style="background:#dc2626"></div>지출</div>`+
+    ['고정지출','카드','생활비'].concat(hasEtc?['기타']:[]).map(g=>`<div class="legend-item"><div class="legend-dot" style="background:${STK_C[g]}"></div>${g}</div>`).join('')+
     (avgExp>0?`<div class="legend-item"><div class="legend-line"></div>월평균 ${fmtAmt(avgExp)}</div>`:'');
   if(resetScroll){
     const sc=document.getElementById('chartScroll');
@@ -1808,11 +1820,11 @@ function renderCatBar(){
   const el=document.getElementById('catBar');if(!el)return;
   if(brushCat&&!cats.includes(brushCat))brushCat='';
   let h=`<div class="fcard catbar"><div class="catbar-top"><span class="catbar-t">🏷 분류항목</span><span style="display:flex;gap:6px"><button class="cat-sm ${brushClear?'':'ghost'}" style="padding:5px 10px;font-size:12px;${brushClear?'background:#dc2626':''}" onclick="setBrushClear()">분류 해제</button><button class="cat-sm ghost" style="padding:5px 10px;font-size:12px" onclick="openCatSheet()">항목 관리</button></span></div>`;
-  h+=`<div class="grp-chips"><span class="lbl">대분류(입출금)</span>${GRPS.map((g,i)=>`<button class="grp-chip${brushGrp===g?' on':''}" onclick="setBrushGrp(${i})">${g}</button>`).join('')}</div>`;
+  h+=`<div class="grp-chips"><span class="lbl">대분류(입출금)</span>${GRPS.map((g,i)=>`<button class="grp-chip${brushGrp===g?' on':''}" style="--gc:${GRP_COLOR[g]}" onclick="setBrushGrp(${i})">${g}</button>`).join('')}</div>`;
   h+=cats.length?`<div class="cat-chips">${cats.map((c,i)=>`<button class="cat-chip${brushCat===c?' on':''}" onclick="setBrush(${i})">${esc(c)}</button>`).join('')}</div>`
     :`<div class="cat-sheet-s" style="margin:0">항목 관리에서 분류항목을 먼저 만들어 주세요</div>`;
   if(brushClear)h+=`<div class="catbar-hint" style="color:#dc2626">✓ <b>분류 해제</b> 켜짐 · 아래 내역의 분류 버튼을 누르면 분류(대분류 포함)가 지워져요. <b>분류 해제</b>를 다시 누르면 꺼져요.</div>`;
-  if(brushCat)h+=`<div class="catbar-hint">✓ ${brushGrp?`<b>${brushGrp}</b> · `:''}<b>${esc(brushCat)}</b> 선택됨 · 아래 내역의 <b>+ ${esc(brushCat)}</b> 버튼을 누르면 바로 들어가요. 같은 칩을 다시 누르면 해제돼요.</div>`;
+  if(brushCat)h+=`<div class="catbar-hint">✓ ${brushGrp?`<b style="color:${GRP_COLOR[brushGrp]}">${brushGrp}</b> · `:''}<b>${esc(brushCat)}</b> 선택됨 · 아래 내역의 <b>+ ${esc(brushCat)}</b> 버튼을 누르면 바로 들어가요. 같은 칩을 다시 누르면 해제돼요.</div>`;
   el.innerHTML=h+`</div>`;
 }
 window.setBrush=function(i){const c=cats[i];brushCat=brushCat===c?'':c;if(brushCat)brushClear=false;renderCards();};
@@ -1835,9 +1847,12 @@ async function loadCats(){
 async function saveCats(){try{await setDoc(doc(db,'users',uid,'settings','cardcats'),{list:cats});}catch(e){toast('항목 저장 실패');}}
 function catBtn(col,t){
   const out=isOut(col,t),ng=out&&t.cat&&!t.grp;
-  const lab=t.cat?(out&&t.grp?esc(t.grp)+'·':'')+esc(t.cat)+(ng?' ⚠':''):(brushCat?'+ '+(out&&brushGrp?brushGrp+'·':'')+esc(brushCat):'분류');
-  if(brushClear)return `<button class="cat-btn${t.cat?' on':''}" style="${t.cat?'background:#dc2626;border-color:#dc2626':''}" onclick="catTap('${col}','${t.id}')">${t.cat?'× '+lab:'분류 없음'}</button>`;
-  const main=`<button class="cat-btn${t.cat?(ng?' nogrp':' on'):(brushCat?' brush':'')}" onclick="catTap('${col}','${t.id}')" ${ng?'title="대분류가 없어서 리포트에 안 들어가요"':''}>${lab}</button>`;
+  const g=col==='cardtx'?'카드':t.grp;                 // 대분류는 글자 대신 버튼 색으로
+  const gc=GRP_COLOR[g]||'';
+  const lab=t.cat?esc(t.cat)+(ng?' ⚠':''):(brushCat?'+ '+esc(brushCat):'분류');
+  if(brushClear)return `<button class="cat-btn${t.cat?' on':''}" style="${t.cat?'background:#fff;color:#dc2626;border:1.5px solid #dc2626':''}" onclick="catTap('${col}','${t.id}')">${t.cat?'× '+lab:'분류 없음'}</button>`;
+  const st=t.cat&&!ng&&gc?`background:${gc};border-color:${gc}`:(!t.cat&&brushCat&&out&&brushGrp?`border-color:${GRP_COLOR[brushGrp]};color:${GRP_COLOR[brushGrp]}`:'');
+  const main=`<button class="cat-btn${t.cat?(ng?' nogrp':' on'):(brushCat?' brush':'')}" style="${st}" onclick="catTap('${col}','${t.id}')" ${ng?'title="대분류가 없어서 리포트에 안 들어가요"':''}>${lab}</button>`;
   if(t.cat)return main;
   const sug=suggestCat(col,t);
   if(!sug)return main;
@@ -1866,13 +1881,13 @@ function catSheetHtml(){
   if(!cats.length)h+=`<div class="cat-sheet-s" style="margin:0 0 4px">아직 항목이 없어요. 아래에 입력해서 추가하세요.</div>`;
   const sug=t&&!catEdit&&!t.cat?suggestCat(catTarget.col,t):'';
   const order=cats.map((c,i)=>i);if(sug){const si=cats.indexOf(sug);order.splice(order.indexOf(si),1);order.unshift(si);}
-  if(t&&!catEdit&&isOut(catTarget.col,t))h+=`<div class="grp-chips"><span class="lbl">대분류</span>${GRPS.map((g,i)=>`<button class="grp-chip${sheetGrp===g?' on':''}" onclick="setSheetGrp(${i})">${g}</button>`).join('')}</div>`;
+  if(t&&!catEdit&&isOut(catTarget.col,t))h+=`<div class="grp-chips"><span class="lbl">대분류</span>${GRPS.map((g,i)=>`<button class="grp-chip${sheetGrp===g?' on':''}" style="--gc:${GRP_COLOR[g]}" onclick="setSheetGrp(${i})">${g}</button>`).join('')}</div>`;
   if(sug)h+=`<div class="cat-sheet-s" style="margin:-6px 0 8px">지난번에 <b>${esc(sug)}</b>(으)로 분류했어요. 누르면 바로 확정돼요.</div>`;
   h+=`<div class="cat-chips">${order.map(i=>{const c=cats[i];return catEdit||!t
       ?`<button class="cat-chip" onclick="delCat(${i})">${esc(c)}<span class="x">×</span></button>`
       :`<button class="cat-chip${t.cat===c?' on':''}${sug===c?' sug':''}" onclick="pickCat(${i})">${sug===c?'<span class="sug-tag">추천</span>':''}${esc(c)}</button>`;}).join('')}</div>`;
   if(catEdit||!t||!cats.length)h+=`<div class="cat-add"><input id="catNew" placeholder="예: 주유, 외식, 아이 학원" maxlength="20" onkeydown="if(event.key==='Enter')addCat()"><button onclick="addCat()">추가</button></div>`;
-  h+=`<div class="cat-foot">`+(t&&!catEdit?`<button class="cat-sm ghost" onclick="pickCat(-1)">분류 해제</button><button class="cat-sm ghost" onclick="catEdit=true;drawCatSheet()">항목 관리</button>`:(t?`<button class="cat-sm ghost" onclick="catEdit=false;drawCatSheet()">← 분류 고르기</button>`:''))+`<button class="cat-sm" onclick="closeCatSheet()">닫기</button></div>`;
+  h+=`<div class="cat-foot"><button class="cat-sm" onclick="closeCatSheet()">닫기</button></div>`;
   return h;
 }
 function drawCatSheet(){document.getElementById('catSheet').innerHTML=catSheetHtml();}
@@ -1933,7 +1948,7 @@ function renderCatStats(){
       if(r.g!==lastG){lastG=r.g;
         const gs=rows.filter(x=>x.g===r.g);
         const gt=r.g==='수입'?gs.reduce((s,x)=>s+x.inn-x.out,0):gs.reduce((s,x)=>s+x.spend,0);
-        head=`<div class="cs-ghead"><span>${r.g?esc(r.g):'⚠ 대분류 없음'}</span><b class="${r.g==='수입'?'bk-in':''}">${fmt(gt)}</b></div>`;}
+        head=`<div class="cs-ghead" style="${r.g?`color:${GRP_COLOR[r.g]};background:${GRP_COLOR[r.g]}14`:''}"><span>${r.g?esc(r.g):'⚠ 대분류 없음'}</span><b class="${r.g==='수입'?'bk-in':''}">${fmt(gt)}</b></div>`;}
       const parts=[];if(r.card)parts.push(`카드 ${fmt(r.card)}`);if(r.out)parts.push(`출금 ${fmt(r.out)}`);if(r.inn)parts.push(`입금 ${fmt(r.inn)}`);
       const main=r.spend?fmt(r.spend):`<span class="bk-in">+${fmt(r.inn)}</span>`;
       const pct=r.g!=='수입'&&r.spend&&totSpend?` · ${Math.round(r.spend/totSpend*100)}%`:'';
