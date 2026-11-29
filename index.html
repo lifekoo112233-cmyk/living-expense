@@ -864,7 +864,8 @@ if(!stocks.length) stocks=[
 const CC={'카드':'#7c3aed','식비':'#2d6a22','교통':'#2563eb','쇼핑':'#db2777','문화':'#d97706','의료':'#059669','기타':'#6b7280','수입':'#2563eb','고정지출':'#888077'};
 const CI={'카드':'💳','식비':'🍚','교통':'🚌','쇼핑':'🛍','문화':'🎬','의료':'💊','기타':'📦','수입':'💰','고정지출':'📋'};
 const EMOJIS=['😀','🍔','🍜','🍕','🍺','☕','🛒','👕','💄','🚗','🏠','💡','📱','🎮','🎁','💊','🏋️','✈️','🐶','🌿','💰','🎓','🔧','📚'];
-const cc=c=>CC[c]||'#6b7280';
+const PAL=['#2563eb','#16a34a','#f59e0b','#db2777','#7c3aed','#0891b2','#ea580c','#65a30d','#dc2626','#0d9488','#9333ea','#ca8a04'];
+const cc=c=>CC[c]||(c?PAL[[...String(c)].reduce((h,ch)=>(h*31+ch.charCodeAt(0))>>>0,7)%PAL.length]:'#6b7280');
 const ci=c=>CI[c]||'📦';
 const mk=(m,y)=>`${y}-${m+1<10?'0':''}${m+1}`;
 const curMk=()=>mk(curM,curY);
@@ -1151,17 +1152,36 @@ async function loadMfIncomeMap(){
 const statCard=(label,val,sub,cls='',wide=false)=>
   `<div class="stat-card${wide?' wide':''}"><div class="stat-label">${label}</div><div class="stat-val ${cls}">${val}</div>${[].concat(sub||[]).filter(Boolean).map(x=>`<div class="stat-sub">${x}</div>`).join('')}</div>`;
 
+// ── 리포트 데이터: 2026년 12월부터는 카드/입출금 탭에서 '분류항목'을 지정한 기록만 반영 ──
+// 지출 = 분류된 카드결제(취소는 마이너스) + 분류된 출금 / 수입 = 분류된 입금. 분류 안 한 기록과 세부내역은 빠짐
+// 11월까지는 예전처럼 세부내역 + 이달고정 수입
+const RPT_FROM='2026-12';
+const useCB=k=>k>=RPT_FROM;
+function cbExpAll(){
+  const a=[];
+  cardTx.forEach(t=>{if(t.cat&&t.date&&useCB(t.date.slice(0,7)))a.push({date:t.date,amount:t.amount||0,cat:t.cat,name:(t.merchant||'').trim()||t.cat});});
+  bankTx.forEach(t=>{if(t.cat&&t.type==='출금'&&t.date&&useCB(t.date.slice(0,7)))a.push({date:t.date,amount:t.amount||0,cat:t.cat,name:bankLabel(t)||(t.memo||'').trim()||t.cat});});
+  return a;
+}
+function cbIncMap(){
+  const m={};
+  bankTx.forEach(t=>{if(t.cat&&t.type==='입금'&&t.date){const k=t.date.slice(0,7);if(useCB(k))m[k]=(m[k]||0)+(t.amount||0);}});
+  return m;
+}
 async function renderReport(resetScroll=true){
   const tok=++reportTok;
-  const incMap=uid?await loadMfIncomeMap():{};
+  const incMap0=uid?await loadMfIncomeMap():{};
   if(tok!==reportTok)return;
+  const cbInc=cbIncMap(),cbExp=cbExpAll();
+  const incMap={};
+  Object.entries(incMap0).forEach(([k,v])=>{if(!useCB(k))incMap[k]=v;});
+  Object.assign(incMap,cbInc);
 
   const now=new Date();
   const nowKey=mk(now.getMonth(),now.getFullYear());
   const key=curMk();
-  const incomeTotal=hasMf?sumA(mfInc)*10000:(incMap[key]||0);
-  const txsAll=curTxs();
-  const txs=txsAll.filter(isExp);               // 내역반영으로 들어간 '수입'은 지출에서 제외
+  const incomeTotal=useCB(key)?(cbInc[key]||0):(hasMf?sumA(mfInc)*10000:(incMap[key]||0));
+  const txs=useCB(key)?cbExp.filter(t=>t.date.slice(0,7)===key):curTxs().filter(isExp);   // 내역반영으로 들어간 '수입'은 지출에서 제외
   const expenseTotal=txs.reduce((s,t)=>s+t.amount,0);
   const remain=incomeTotal-expenseTotal;
   const pct=incomeTotal>0?Math.min(Math.round(expenseTotal/incomeTotal*100),100):0;
@@ -1175,7 +1195,7 @@ async function renderReport(resetScroll=true){
     `<div class="is-pct">지출 ${pct}%</div>`;
 
   // ── 월별 집계 (누적 전체) ──
-  const allExp=allTx.filter(t=>t.date&&isExp(t));
+  const allExp=allTx.filter(t=>t.date&&isExp(t)&&!useCB(t.date.slice(0,7))).concat(cbExp);
   const expByMonth={};
   allExp.forEach(t=>{const k=t.date.slice(0,7);expByMonth[k]=(expByMonth[k]||0)+t.amount;});
 
@@ -1665,6 +1685,7 @@ function listenBankTx(){
     bankTx=snap.docs.map(d=>({id:d.id,...d.data()}));
     if(curPage===4)renderCards();
     if(curPage===2)renderMonthFix();
+    if(curPage===3)renderReport(false);
   },e=>console.warn('banklog',e));
 }
 // 이달고정 항목 이름 → 이번 달 출금 기록 (분류 규칙의 이름과 같은 항목)
@@ -1854,6 +1875,7 @@ function listenCardTx(){
   cardUnsub=onSnapshot(collection(db,'users',uid,'cardtx'),snap=>{
     cardTx=snap.docs.map(d=>({id:d.id,...d.data()}));
     if(curPage===4)renderCards();
+    if(curPage===3)renderReport(false);
   },e=>console.warn('cardtx',e));
 }
 function renderCards(){
