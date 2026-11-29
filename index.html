@@ -404,6 +404,16 @@ html,body{font-family:var(--font);background:var(--bg);color:var(--text);min-hei
 .grp-chip.on{background:var(--gc);color:#fff}
 .cat-btn.nogrp{border-color:#f59e0b;background:#f59e0b;color:#fff}
 .cs-ghead{display:flex;justify-content:space-between;align-items:center;font-size:12px;font-weight:700;color:#6d28d9;background:rgba(109,40,217,.07);border-radius:8px;padding:6px 10px;margin:10px 0 2px}
+.cat-chip.gc{border-color:var(--cc)}
+.cat-chip.gc.on{background:var(--cc);border-color:var(--cc);color:#fff}
+.cat-sec-l{font-size:11px;font-weight:700;margin:10px 0 5px;color:var(--muted)}
+.cat-sec-l:first-child{margin-top:0}
+.cm-row{display:flex;align-items:center;gap:6px;padding:7px 0;border-bottom:1px solid var(--border)}
+.cm-name{flex:1;min-width:0;font-size:13px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cm-g{font-size:11px;font-weight:700;padding:4px 6px;border-radius:8px;border:1.5px solid var(--gc);background:transparent;color:var(--gc);cursor:pointer;font-family:var(--font)}
+.cm-g.on{background:var(--gc);color:#fff}
+.cm-mv{font-size:12px;width:26px;height:26px;border-radius:8px;border:1px solid var(--border);background:transparent;color:var(--text);cursor:pointer;padding:0}
+.cm-mv:disabled{opacity:.3}
 .catbar-hint{font-size:12px;color:var(--accent);margin-top:10px;line-height:1.45}
 .cat-pair{display:flex;gap:4px;flex-shrink:0}
 .cat-sheet-bg{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:300;display:flex;align-items:flex-end;justify-content:center}
@@ -1799,6 +1809,28 @@ function renderBankSection(){
 
 // ===== 카드/입출금 내 분류 (사용자 정의 항목, 세부내역과 별개) =====
 let cats=[],catTarget=null,catEdit=false,brushCat='';
+// 소분류가 속한 대분류. 항목 관리에서 직접 정한 게 있으면 그것, 없으면 지금까지 분류한 기록으로 추정
+let catGrps={};
+function grpsOf(c){
+  if(Array.isArray(catGrps[c]))return catGrps[c];
+  const st=new Set();
+  bankTx.forEach(t=>{if(t.cat===c&&t.grp)st.add(t.grp);});
+  if(cardTx.some(t=>t.cat===c))st.add('카드');
+  return GRPS.filter(g=>st.has(g));
+}
+// 소분류 칩 묶음: 대분류를 골랐으면 그 대분류 소분류만(+미지정), 아니면 대분류별 줄로
+function catSections(sel,chip){
+  const idx=cats.map((c,i)=>i);
+  const none=idx.filter(i=>!grpsOf(cats[i]).length);
+  const sec=(label,color,list,g)=>list.length?`<div class="cat-sec-l" style="${color?`color:${color}`:''}">${label}</div><div class="cat-chips">${list.map(i=>chip(i,g)).join('')}</div>`:'';
+  if(sel){
+    const mine=idx.filter(i=>grpsOf(cats[i]).includes(sel));
+    return (mine.length?`<div class="cat-chips">${mine.map(i=>chip(i,sel)).join('')}</div>`:`<div class="cat-sheet-s" style="margin:0">${sel} 소분류가 아직 없어요. 항목 관리에서 지정하거나 아래 미지정 항목을 골라 주세요</div>`)+
+      sec('대분류 미지정','',none,'');
+  }
+  return GRPS.map(g=>sec(g,GRP_COLOR[g],idx.filter(i=>grpsOf(cats[i]).includes(g)),g)).join('')+sec('대분류 미지정','',none,'');
+}
+const chipStyle=g=>g?` gc" style="--cc:${GRP_COLOR[g]}`:'';
 // 대분류(리포트 카테고리): 입출금 기록에 지정. 카드결제는 리포트에서 자동으로 '카드'
 const GRPS=['카드','고정지출','생활비','수입'];
 let brushGrp='',sheetGrp='',brushClear=false;
@@ -1828,7 +1860,7 @@ function renderCatBar(){
   if(brushCat&&!cats.includes(brushCat))brushCat='';
   let h=`<div class="fcard catbar"><div class="catbar-top"><span class="catbar-t">🏷 분류항목</span><span style="display:flex;gap:6px"><button class="cat-sm ${brushClear?'':'ghost'}" style="padding:5px 10px;font-size:12px;${brushClear?'background:#dc2626':''}" onclick="setBrushClear()">분류 해제</button><button class="cat-sm ghost" style="padding:5px 10px;font-size:12px" onclick="openCatSheet()">항목 관리</button></span></div>`;
   h+=`<div class="grp-chips"><span class="lbl">대분류(카드는 자동저장)</span>${GRPS.map((g,i)=>`<button class="grp-chip${brushGrp===g?' on':''}" style="--gc:${GRP_COLOR[g]}" onclick="setBrushGrp(${i})">${g}</button>`).join('')}</div>`;
-  h+=cats.length?`<div class="cat-chips">${cats.map((c,i)=>`<button class="cat-chip${brushCat===c?' on':''}" onclick="setBrush(${i})">${esc(c)}</button>`).join('')}</div>`
+  h+=cats.length?catSections(brushGrp,(i,g)=>`<button class="cat-chip${brushCat===cats[i]?' on':''}${chipStyle(g)}" onclick="setBrush(${i})">${esc(cats[i])}</button>`)
     :`<div class="cat-sheet-s" style="margin:0">항목 관리에서 분류항목을 먼저 만들어 주세요</div>`;
   if(brushClear)h+=`<div class="catbar-hint" style="color:#dc2626">✓ <b>분류 해제</b> 켜짐 · 아래 내역의 분류 버튼을 누르면 분류(대분류 포함)가 지워져요. <b>분류 해제</b>를 다시 누르면 꺼져요.</div>`;
   if(brushCat)h+=`<div class="catbar-hint">✓ ${brushGrp?`<b style="color:${GRP_COLOR[brushGrp]}">${brushGrp}</b> · `:''}<b>${esc(brushCat)}</b> 선택됨 · 아래 내역의 <b>+ ${esc(brushCat)}</b> 버튼을 누르면 바로 들어가요. 같은 칩을 다시 누르면 해제돼요.</div>`;
@@ -1848,10 +1880,21 @@ window.catTap=async function(col,id){
   try{await updateDoc(doc(db,'users',uid,col,id),catPatch(col,t,v,brushGrp));toast(v?`${v}(으)로 분류했어요 ✓`:'분류를 해제했어요');}catch(e){toast('분류 저장 실패');}
 };
 async function loadCats(){
-  try{const s=await getDoc(doc(db,'users',uid,'settings','cardcats'));cats=s.exists()&&Array.isArray(s.data().list)?s.data().list:[];}catch(e){cats=[];}
+  try{const s=await getDoc(doc(db,'users',uid,'settings','cardcats'));cats=s.exists()&&Array.isArray(s.data().list)?s.data().list:[];catGrps=s.exists()&&s.data().grps||{};}catch(e){cats=[];catGrps={};}
   if(curPage===4)renderCards();
 }
-async function saveCats(){try{await setDoc(doc(db,'users',uid,'settings','cardcats'),{list:cats});}catch(e){toast('항목 저장 실패');}}
+async function saveCats(){try{await setDoc(doc(db,'users',uid,'settings','cardcats'),{list:cats,grps:catGrps});}catch(e){toast('항목 저장 실패');}}
+window.toggleCatGrp=async function(i,gi){
+  const c=cats[i],g=GRPS[gi];if(!c)return;
+  const cur=grpsOf(c).slice();const k=cur.indexOf(g);if(k>=0)cur.splice(k,1);else cur.push(g);
+  catGrps[c]=GRPS.filter(x=>cur.includes(x));
+  await saveCats();drawCatSheet();renderCards();
+};
+window.moveCat=async function(i,d){
+  const j=i+d;if(j<0||j>=cats.length)return;
+  [cats[i],cats[j]]=[cats[j],cats[i]];
+  await saveCats();drawCatSheet();renderCards();
+};
 function catBtn(col,t){
   const out=isOut(col,t),ng=out&&t.cat&&!t.grp;
   const g=col==='cardtx'?'카드':t.grp;                 // 대분류는 글자 대신 버튼 색으로
@@ -1883,16 +1926,24 @@ function suggestCat(col,t){
 function catSheetHtml(){
   const t=catTarget?(catTarget.col==='cardtx'?cardTx:bankTx).find(x=>x.id===catTarget.id):null;
   const title=catEdit||!t?'분류 항목 관리':(catTarget.col==='cardtx'?esc(t.merchant):`${t.type} ${esc(bankLabel(t)||'')}`);
-  const sub=catEdit||!t?'항목을 추가하거나 ×로 지울 수 있어요':`${fmt(t.amount||0)} · ${t.date||''}`;
+  const sub=catEdit||!t?'항목을 추가하거나 ×로 지울 수 있어요. 새 항목은 위에서 고른 대분류에 들어가요':`${fmt(t.amount||0)} · ${t.date||''}`;
   let h=`<div class="cat-sheet-t">${title}</div><div class="cat-sheet-s">${sub}</div>`;
   if(!cats.length)h+=`<div class="cat-sheet-s" style="margin:0 0 4px">아직 항목이 없어요. 아래에 입력해서 추가하세요.</div>`;
   const sug=t&&!catEdit&&!t.cat?suggestCat(catTarget.col,t):'';
-  const order=cats.map((c,i)=>i);if(sug){const si=cats.indexOf(sug);order.splice(order.indexOf(si),1);order.unshift(si);}
   if(t&&!catEdit&&isOut(catTarget.col,t))h+=`<div class="grp-chips"><span class="lbl">대분류</span>${GRPS.map((g,i)=>`<button class="grp-chip${sheetGrp===g?' on':''}" style="--gc:${GRP_COLOR[g]}" onclick="setSheetGrp(${i})">${g}</button>`).join('')}</div>`;
   if(sug)h+=`<div class="cat-sheet-s" style="margin:-6px 0 8px">지난번에 <b>${esc(sug)}</b>(으)로 분류했어요. 누르면 바로 확정돼요.</div>`;
-  h+=`<div class="cat-chips">${order.map(i=>{const c=cats[i];return catEdit||!t
-      ?`<button class="cat-chip" onclick="delCat(${i})">${esc(c)}<span class="x">×</span></button>`
-      :`<button class="cat-chip${t.cat===c?' on':''}${sug===c?' sug':''}" onclick="pickCat(${i})">${sug===c?'<span class="sug-tag">추천</span>':''}${esc(c)}</button>`;}).join('')}</div>`;
+  if(catEdit||!t){
+    // 항목 관리: 소속 대분류 켜고 끄기, ▲▼ 순서, × 삭제
+    if(cats.length)h+=`<div class="cat-sheet-s" style="margin:-6px 0 6px">대분류 버튼으로 소속을 정하면, 위에서 그 대분류를 눌렀을 때 그 항목만 보여요. ▲▼로 순서를 바꿔요.</div>`;
+    h+=cats.map((c,i)=>{const gs=grpsOf(c);
+      return `<div class="cm-row"><span class="cm-name">${esc(c)}</span>`+
+        GRPS.map((g,gi)=>`<button class="cm-g${gs.includes(g)?' on':''}" style="--gc:${GRP_COLOR[g]}" onclick="toggleCatGrp(${i},${gi})">${g==='고정지출'?'고정':g==='생활비'?'생활':g}</button>`).join('')+
+        `<button class="cm-mv" onclick="moveCat(${i},-1)" ${i?'':'disabled'}>▲</button><button class="cm-mv" onclick="moveCat(${i},1)" ${i<cats.length-1?'':'disabled'}>▼</button>`+
+        `<button class="fixed-del" onclick="delCat(${i})">×</button></div>`;}).join('');
+  }else{
+    const sel=isOut(catTarget.col,t)?sheetGrp:'';
+    h+=catSections(sel,(i,g)=>{const c=cats[i];return `<button class="cat-chip${t.cat===c?' on':''}${sug===c?' sug':''}${chipStyle(g)}" onclick="pickCat(${i})">${sug===c?'<span class="sug-tag">추천</span>':''}${esc(c)}</button>`;});
+  }
   if(catEdit||!t||!cats.length)h+=`<div class="cat-add"><input id="catNew" placeholder="예: 주유, 외식, 아이 학원" maxlength="20" onkeydown="if(event.key==='Enter')addCat()"><button onclick="addCat()">추가</button></div>`;
   h+=`<div class="cat-foot"><button class="cat-sm" onclick="closeCatSheet()">닫기</button></div>`;
   return h;
@@ -1907,12 +1958,12 @@ window.drawCatSheet=drawCatSheet;
 window.addCat=async function(){
   const el=document.getElementById('catNew');const v=(el&&el.value||'').trim();if(!v)return;
   if(cats.includes(v)){toast('이미 있는 항목이에요');return;}
-  cats.push(v);await saveCats();drawCatSheet();renderCards();
+  cats.push(v);if(brushGrp)catGrps[v]=[brushGrp];await saveCats();drawCatSheet();renderCards();
   const n=document.getElementById('catNew');if(n)n.focus();
 };
 window.delCat=async function(i){
   const c=cats[i];if(!confirm(`'${c}' 항목을 지울까요?\n이미 분류된 기록은 그대로 남아요.`))return;
-  cats.splice(i,1);await saveCats();drawCatSheet();renderCards();
+  cats.splice(i,1);delete catGrps[c];await saveCats();drawCatSheet();renderCards();
 };
 window.pickCat=async function(i){
   if(!catTarget)return;const {col,id}=catTarget;
