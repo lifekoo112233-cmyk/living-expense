@@ -1814,7 +1814,14 @@ function catPatch(col,t,v,g){
   return{cat:v,grp:v?(g||t.grp||lastGrp(v)||''):''};
 }
 window.setBrushGrp=function(i){const g=GRPS[i];brushGrp=brushGrp===g?'':g;if(brushGrp)brushClear=false;renderCards();};
-window.setSheetGrp=function(i){sheetGrp=GRPS[i];drawCatSheet();};
+// 분류 창의 대분류: 다시 누르면 해제. 이미 소분류가 있는 내역이면 바로 저장
+window.setSheetGrp=async function(i){
+  const g=GRPS[i];sheetGrp=sheetGrp===g?'':g;drawCatSheet();
+  if(!catTarget)return;const {col,id}=catTarget;
+  const t=(col==='cardtx'?cardTx:bankTx).find(x=>x.id===id);
+  if(!t||!t.cat||!isOut(col,t)||(t.grp||'')===sheetGrp)return;
+  try{await updateDoc(doc(db,'users',uid,col,id),{grp:sheetGrp});toast(sheetGrp?`대분류 ${sheetGrp}(으)로 바꿨어요 ✓`:'대분류를 해제했어요');}catch(e){toast('대분류 저장 실패');}
+};
 // 맨 위 분류항목 바: 항목을 골라두면 아래 분류 버튼 한 번으로 그 항목에 넣기
 function renderCatBar(){
   const el=document.getElementById('catBar');if(!el)return;
@@ -1908,8 +1915,9 @@ window.delCat=async function(i){
   cats.splice(i,1);await saveCats();drawCatSheet();renderCards();
 };
 window.pickCat=async function(i){
-  if(!catTarget)return;const v=i<0?'':cats[i];const {col,id}=catTarget;
+  if(!catTarget)return;const {col,id}=catTarget;
   const t=(col==='cardtx'?cardTx:bankTx).find(x=>x.id===id);const g=sheetGrp;
+  const v=i<0||(t&&t.cat===cats[i])?'':cats[i];     // 이미 고른 소분류를 다시 누르면 해제(대분류도 같이)
   closeCatSheet();
   try{await updateDoc(doc(db,'users',uid,col,id),catPatch(col,t,v,g));toast(v?`${v}(으)로 분류했어요 ✓`:'분류를 해제했어요');}catch(e){toast('분류 저장 실패');}
 };
