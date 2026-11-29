@@ -1066,7 +1066,7 @@ async function loadMonthFix(){
 async function saveMonthFix(){
   try{
     const k=curMk();await setDoc(doc(db,'users',uid,'monthfix',k),{incItems:deep(mfInc),fixItems:deep(mfFix)});
-    hasMf=true;if(mfIncomeCache)mfIncomeCache[k]=sumA(mfInc)*10000;renderMonthFix();if(curPage===3)renderReport(false);toast('이달 고정항목 저장됐어요 ✓');
+    hasMf=true;mfIncomeCache=null;mfIncList=null;renderMonthFix();if(curPage===3)renderReport(false);toast('이달 고정항목 저장됐어요 ✓');
   }catch(e){toast('저장 실패: '+e.message);}
 }
 window.loadFromTemplate=function(){if(!confirm('템플릿 데이터로 이달 고정항목을 덮어쓸까요?'))return;mfInc=deep(tplInc);mfFix=deep(tplFix);hasMf=true;renderMonthFix();toast('템플릿을 불러왔어요. 저장버튼을 눌러주세요!');};
@@ -1127,7 +1127,7 @@ window.confirmReflect=async function(){
 };
 
 // ── 리포트 ──
-let mfIncomeCache=null,reportTok=0;
+let mfIncomeCache=null,mfIncList=null,reportTok=0;
 const isExp=t=>t.cat!=='수입';
 const fmtAmt=n=>{
   n=Math.round(n||0);
@@ -1145,12 +1145,13 @@ function niceScale(maxV){
   return{step,top:Math.ceil(maxV/step-1e-9)*step};
 }
 async function loadMfIncomeMap(){
-  if(mfIncomeCache)return mfIncomeCache;
-  const map={};
+  if(mfIncomeCache&&mfIncList)return mfIncomeCache;
+  const map={},list=[];
   try{
     const snap=await getDocs(collection(db,'users',uid,'monthfix'));
-    snap.forEach(d=>{map[d.id]=sumA(d.data().incItems||[])*10000;});
-    mfIncomeCache=map;
+    snap.forEach(d=>{const it=d.data().incItems||[];map[d.id]=sumA(it)*10000;
+      it.forEach(i=>{const v=(parseFloat(i.amount)||0)*10000;if(v)list.push({date:d.id+'-01',amount:v,cat:'수입',name:(i.name||'').trim()||'(이름없음)'});});});
+    mfIncomeCache=map;mfIncList=list;
   }catch(e){console.error(e);}
   return map;
 }
@@ -1158,29 +1159,49 @@ const statCard=(label,val,sub,cls='',wide=false)=>
   `<div class="stat-card${wide?' wide':''}"><div class="stat-label">${label}</div><div class="stat-val ${cls}">${val}</div>${[].concat(sub||[]).filter(Boolean).map(x=>`<div class="stat-sub">${x}</div>`).join('')}</div>`;
 
 // ── 리포트 데이터: 2026년 12월부터는 카드/입출금 탭에서 '분류항목'을 지정한 기록만 반영 ──
-// 지출 = 카드결제 전부(대분류 '카드', 항목=카드 이름, 취소는 마이너스) + 대분류·분류항목을 지정한 출금(대분류=카테고리, 분류항목=항목)
-// 수입 = 분류항목을 지정한 입금. 분류 안 한 출금·입금과 세부내역은 빠짐
-// 11월까지는 예전처럼 세부내역 + 이달고정 수입
+// 지출 = 카드결제 전부(대분류 '카드', 항목=카드 이름, 취소는 마이너스) + 대분류(카드/고정지출/생활비)·분류항목을 지정한 입출금
+//        (대분류=카테고리, 분류항목=항목, 지출 대분류의 입금은 환급으로 보고 마이너스)
+// 수입 = 대분류 '수입'·분류항목을 지정한 입출금(항목=분류항목). 분류 안 한 기록과 세부내역은 빠짐
+// 11월까지는 예전처럼 세부내역 + 이달고정 수입(항목=이달고정 수입 이름)
 const RPT_FROM='2026-12';
 const useCB=k=>k>=RPT_FROM;
 // 리포트에서 예전 세부내역 이름과 맞추기 (카드 이름 → 리포트 항목 이름)
 const RPT_CARD_NAME={'국민카드':'국민'};
+// 분류항목 이름 → 예전 세부내역 항목 이름 (대분류별)
+const RPT_ITEM_ALIAS={'고정지출':{'보험':'보험(나2,가족38)'}};
+// 이름 비교용: 가운뎃점(ㆍ·•∙)과 마침표(.)를 같은 글자로, 띄어쓰기 무시 → '일천.주일' = '일천ㆍ주일'
+const nameKey=n=>String(n||'').replace(/[ㆍ·•∙‧.]/g,'·').replace(/\s+/g,'');
+// 새 기록의 항목 이름을 예전 기록에 있던 이름으로 맞춤 (예전 이름이 먼저 들어간 목록 기준)
+function canonNames(list){const m={};list.forEach(t=>{const k=t.cat+'|'+nameKey(t.name);if(!(k in m))m[k]=t.name;});return t=>m[t.cat+'|'+nameKey(t.name)]||t.name;}
+const bankAmt=(t,positiveType)=>(t.type===positiveType?1:-1)*(t.amount||0);
 function cbExpAll(){
   const a=[];
   cardTx.forEach(t=>{if(t.date&&useCB(t.date.slice(0,7)))a.push({date:t.date,amount:t.amount||0,cat:'카드',name:RPT_CARD_NAME[t.card]||t.card||'카드'});});
-  bankTx.forEach(t=>{if(t.cat&&t.grp&&t.type==='출금'&&t.date&&useCB(t.date.slice(0,7)))a.push({date:t.date,amount:t.amount||0,cat:t.grp,name:t.cat});});
+  bankTx.forEach(t=>{if(t.cat&&t.grp&&t.grp!=='수입'&&t.date&&useCB(t.date.slice(0,7)))
+    a.push({date:t.date,amount:bankAmt(t,'출금'),cat:t.grp,name:(RPT_ITEM_ALIAS[t.grp]||{})[t.cat]||t.cat});});
+  return a;
+}
+function cbIncList(){
+  const a=[];
+  bankTx.forEach(t=>{if(t.cat&&t.grp==='수입'&&t.date&&useCB(t.date.slice(0,7)))a.push({date:t.date,amount:bankAmt(t,'입금'),cat:'수입',name:t.cat});});
   return a;
 }
 function cbIncMap(){
   const m={};
-  bankTx.forEach(t=>{if(t.cat&&t.type==='입금'&&t.date){const k=t.date.slice(0,7);if(useCB(k))m[k]=(m[k]||0)+(t.amount||0);}});
+  cbIncList().forEach(t=>{const k=t.date.slice(0,7);m[k]=(m[k]||0)+t.amount;});
   return m;
 }
 async function renderReport(resetScroll=true){
   const tok=++reportTok;
   const incMap0=uid?await loadMfIncomeMap():{};
   if(tok!==reportTok)return;
-  const cbInc=cbIncMap(),cbExp=cbExpAll();
+  const cbInc=cbIncMap();
+  const oldExp=allTx.filter(t=>t.date&&isExp(t)&&!useCB(t.date.slice(0,7)));
+  const cn=canonNames(oldExp);
+  const cbExp=cbExpAll().map(t=>({...t,name:cn(t)}));
+  const oldInc=(mfIncList||[]).filter(t=>!useCB(t.date.slice(0,7)));
+  const cni=canonNames(oldInc);
+  rptInc=oldInc.concat(cbIncList().map(t=>({...t,name:cni(t)})));
   const incMap={};
   Object.entries(incMap0).forEach(([k,v])=>{if(!useCB(k))incMap[k]=v;});
   Object.assign(incMap,cbInc);
@@ -1203,7 +1224,7 @@ async function renderReport(resetScroll=true){
     `<div class="is-pct">지출 ${pct}%</div>`;
 
   // ── 월별 집계 (누적 전체) ──
-  const allExp=allTx.filter(t=>t.date&&isExp(t)&&!useCB(t.date.slice(0,7))).concat(cbExp);
+  const allExp=oldExp.concat(cbExp);
   const expByMonth={};
   allExp.forEach(t=>{const k=t.date.slice(0,7);expByMonth[k]=(expByMonth[k]||0)+t.amount;});
 
@@ -1328,6 +1349,7 @@ async function renderReport(resetScroll=true){
     statCard('누적 지출 합계',allTotal?fmtAmt(allTotal):'-',monthCnt?`${monthCnt}개월 기록`:'')+
     `</div>`+
     `<div class="cat-box" id="grpBox"></div>`+
+    `<div class="cat-box" id="incBox"></div>`+
     `<div class="cat-box"><div class="chart-title">많이 쓴 항목 TOP 5 (누적)</div>`+
     (top5.length?top5.map((o,i)=>
       `<div class="top-row"><span class="top-rank">${i+1}</span><div class="top-info"><div class="top-name">${esc(o.name)}</div><div class="top-sub">${o.ms.size}개월 · ${o.cnt}건</div></div><span class="top-amt">${fmtAmt(o.amt)}</span></div>`).join(''):'<div class="empty">데이터가 없어요</div>')+
@@ -1336,7 +1358,7 @@ async function renderReport(resetScroll=true){
 }
 
 // ── 분야별 지출 (전체 / 월별) ──
-let grpMode='all',grpKey=null,grpYear=new Date().getFullYear(),rptExp=[];
+let grpMode='all',grpKey=null,grpYear=new Date().getFullYear(),rptExp=[],rptInc=[];
 function renderGrp(){
   const box=document.getElementById('grpBox');if(!box)return;
   const list=grpMode==='all'?rptExp:grpMode==='year'?rptExp.filter(t=>+t.date.slice(0,4)===grpYear):rptExp.filter(t=>t.date.slice(0,7)===grpKey);
@@ -1378,6 +1400,23 @@ function renderGrp(){
       ?`<div class="grp-nav"><button class="month-btn" onclick="grpYearMove(-1)">&#8249;</button><div class="grp-nav-c"><div class="grp-nav-m">${grpYear}년</div><div class="grp-nav-t">합계 ${fmtAmt(total)}${yMonths?` · ${yMonths}개월 · 월평균 ${fmtAmt(total/yMonths)}`:''}</div></div><button class="month-btn" onclick="grpYearMove(1)">&#8250;</button></div>`
       :`<div class="grp-sum">전체 ${months}개월 · 합계 ${fmtAmt(total)}</div>`)+
     (catList.length?body:`<div class="empty">${grpMode==='month'?`${m}월 지출 기록이 없어요`:grpMode==='year'?`${grpYear}년 지출 기록이 없어요`:'데이터가 없어요'}</div>`);
+  renderIncGrp();
+}
+// ── 수입 항목별 누적 (분야별 지출의 전체/연간/월별 선택을 그대로 따름) ──
+function renderIncGrp(){
+  const box=document.getElementById('incBox');if(!box)return;
+  const list=grpMode==='all'?rptInc:grpMode==='year'?rptInc.filter(t=>+t.date.slice(0,4)===grpYear):rptInc.filter(t=>t.date.slice(0,7)===grpKey);
+  const total=list.reduce((s,t)=>s+t.amount,0);
+  const by={};
+  list.forEach(t=>{const o=by[t.name]||(by[t.name]={amt:0,ms:new Set()});o.amt+=t.amount;o.ms.add(t.date.slice(0,7));});
+  const rows=Object.entries(by).sort((a,b)=>b[1].amt-a[1].amt);
+  const label=grpMode==='all'?'전체':grpMode==='year'?`${grpYear}년`:`${+grpKey.slice(0,4)}년 ${+grpKey.slice(5)}월`;
+  box.innerHTML=`<div class="grp-top"><div class="chart-title" style="margin:0">💰 항목별 누적 수입</div><span class="grp-cnt">${label} · 합계 ${fmtAmt(total)}</span></div>`+
+    (rows.length?`<div class="grp-body" style="display:block">`+rows.map(([n,o])=>{const ip=total?Math.round(o.amt/total*100):0;
+      return `<div class="grp-row"><span class="grp-name">${esc(n)}</span><span class="grp-cnt">${o.ms.size}개월</span>`+
+        `<div class="grp-bar"><div style="width:${Math.max(ip,0)}%;background:#2563eb"></div></div>`+
+        `<span class="grp-pct">${ip}%</span><span class="grp-amt">${fmtAmt(o.amt)}</span></div>`;}).join('')+`</div>`
+      :`<div class="empty">수입 기록이 없어요</div>`);
 }
 window.setGrpMode=function(m){grpMode=m;renderGrp();};
 window.grpYearMove=function(d){grpYear+=d;renderGrp();};
@@ -1747,11 +1786,11 @@ function renderBankSection(){
 
 // ===== 카드/입출금 내 분류 (사용자 정의 항목, 세부내역과 별개) =====
 let cats=[],catTarget=null,catEdit=false,brushCat='';
-// 대분류(리포트 카테고리): 출금 기록에만 지정. 카드결제는 리포트에서 자동으로 '카드'
-const GRPS=['카드','고정지출','생활비'];
+// 대분류(리포트 카테고리): 입출금 기록에 지정. 카드결제는 리포트에서 자동으로 '카드'
+const GRPS=['카드','고정지출','생활비','수입'];
 let brushGrp='',sheetGrp='',brushClear=false;
 window.setBrushClear=function(){brushClear=!brushClear;if(brushClear){brushCat='';brushGrp='';}renderCards();};
-const isOut=(col,t)=>col==='banklog'&&t&&t.type==='출금';
+const isOut=(col,t)=>col==='banklog'&&!!t;   // 입출금 기록(입금·출금 모두)은 대분류 지정
 // 같은 분류항목에 지난번 붙였던 대분류
 function lastGrp(cat){
   const h=bankTx.filter(x=>x.cat===cat&&x.grp).sort((a,b)=>(b.at||0)-(a.at||0))[0];
@@ -1768,7 +1807,7 @@ function renderCatBar(){
   const el=document.getElementById('catBar');if(!el)return;
   if(brushCat&&!cats.includes(brushCat))brushCat='';
   let h=`<div class="fcard catbar"><div class="catbar-top"><span class="catbar-t">🏷 분류항목</span><span style="display:flex;gap:6px"><button class="cat-sm ${brushClear?'':'ghost'}" style="padding:5px 10px;font-size:12px;${brushClear?'background:#dc2626':''}" onclick="setBrushClear()">분류 해제</button><button class="cat-sm ghost" style="padding:5px 10px;font-size:12px" onclick="openCatSheet()">항목 관리</button></span></div>`;
-  h+=`<div class="grp-chips"><span class="lbl">대분류(출금)</span>${GRPS.map((g,i)=>`<button class="grp-chip${brushGrp===g?' on':''}" onclick="setBrushGrp(${i})">${g}</button>`).join('')}</div>`;
+  h+=`<div class="grp-chips"><span class="lbl">대분류(입출금)</span>${GRPS.map((g,i)=>`<button class="grp-chip${brushGrp===g?' on':''}" onclick="setBrushGrp(${i})">${g}</button>`).join('')}</div>`;
   h+=cats.length?`<div class="cat-chips">${cats.map((c,i)=>`<button class="cat-chip${brushCat===c?' on':''}" onclick="setBrush(${i})">${esc(c)}</button>`).join('')}</div>`
     :`<div class="cat-sheet-s" style="margin:0">항목 관리에서 분류항목을 먼저 만들어 주세요</div>`;
   if(brushClear)h+=`<div class="catbar-hint" style="color:#dc2626">✓ <b>분류 해제</b> 켜짐 · 아래 내역의 분류 버튼을 누르면 분류(대분류 포함)가 지워져요. <b>분류 해제</b>를 다시 누르면 꺼져요.</div>`;
