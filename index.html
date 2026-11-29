@@ -66,6 +66,9 @@ html,body{font-family:var(--font);background:var(--bg);color:var(--text);min-hei
 .tab.active{color:var(--accent);border-bottom-color:var(--accent)}
 
 /* 페이지 */
+.to-top{position:fixed;right:16px;bottom:22px;z-index:250;width:48px;height:48px;border-radius:50%;border:none;background:var(--accent);color:#fff;font-size:15px;line-height:1;display:none;flex-direction:column;align-items:center;justify-content:center;gap:1px;box-shadow:0 4px 14px rgba(0,0,0,.25);cursor:pointer;font-family:var(--font)}
+.to-top span{font-size:9px;font-weight:700}
+.to-top.show{display:flex}
 .page{padding:14px;display:flex;flex-direction:column;gap:12px;padding-bottom:48px}
 
 /* 배너 */
@@ -399,7 +402,9 @@ html,body{font-family:var(--font);background:var(--bg);color:var(--text);min-hei
 .catbar-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
 .catbar-t{font-size:14px;font-weight:700;color:var(--text)}
 .grp-chips{display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap}
-.grp-chips .lbl{font-size:12px;color:var(--muted);align-self:center;margin-right:2px}
+.grp-chips .lbl{font-size:11px;color:var(--muted);align-self:center;margin-right:2px;line-height:1.25;text-align:center;flex:none}
+.grp-chips.one{flex-wrap:nowrap}
+.grp-chips.one .grp-chip{flex:1;padding:6px 4px;white-space:nowrap}
 .grp-chip{font-size:12px;font-weight:700;padding:6px 11px;border-radius:20px;border:1.5px solid var(--gc);background:transparent;color:var(--gc);cursor:pointer;font-family:var(--font)}
 .grp-chip.on{background:var(--gc);color:#fff}
 .cat-btn.nogrp{border-color:#f59e0b;background:#f59e0b;color:#fff}
@@ -688,7 +693,6 @@ html,body{font-family:var(--font);background:var(--bg);color:var(--text);min-hei
 
   <!-- 탭4: 카드 결제내역 (토스 알림 자동기록) -->
   <div id="page-4" class="page" style="display:none">
-    <div class="info-box blue">💳 알림 자동기록 내역 · 세부내역과 따로 보관</div>
     <div id="catBar"></div>
     <div id="cardSummary"></div>
     <div id="cardList" style="display:flex;flex-direction:column;gap:10px"></div>
@@ -830,6 +834,7 @@ html,body{font-family:var(--font);background:var(--bg);color:var(--text);min-hei
   </div>
 </div>
 <div class="toast" id="toast"></div>
+<button id="toTop" class="to-top" onclick="window.scrollTo({top:0,behavior:'smooth'})" aria-label="맨 위로">▲<span>맨위로</span></button>
 
 <script type="module">
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js';
@@ -902,6 +907,7 @@ const deep=o=>JSON.parse(JSON.stringify(o));
 function toast(msg){const t=document.getElementById('toast');t.textContent=msg;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),2500);}
 
 // ── 탭/스와이프 ──
+window.addEventListener('scroll',()=>{const b=document.getElementById('toTop');if(b)b.classList.toggle('show',window.scrollY>400);},{passive:true});
 window.goPage=function(p){
   curPage=p;
   try{localStorage.setItem('last_page',p);}catch(e){}
@@ -1859,7 +1865,7 @@ function renderCatBar(){
   const el=document.getElementById('catBar');if(!el)return;
   if(brushCat&&!cats.includes(brushCat))brushCat='';
   let h=`<div class="fcard catbar"><div class="catbar-top"><span class="catbar-t">🏷 분류항목</span><span style="display:flex;gap:6px"><button class="cat-sm ${brushClear?'':'ghost'}" style="padding:5px 10px;font-size:12px;${brushClear?'background:#dc2626':''}" onclick="setBrushClear()">분류 해제</button><button class="cat-sm ghost" style="padding:5px 10px;font-size:12px" onclick="openCatSheet()">항목 관리</button></span></div>`;
-  h+=`<div class="grp-chips"><span class="lbl">대분류(카드는 자동저장)</span>${GRPS.map((g,i)=>`<button class="grp-chip${brushGrp===g?' on':''}" style="--gc:${GRP_COLOR[g]}" onclick="setBrushGrp(${i})">${g}</button>`).join('')}</div>`;
+  h+=`<div class="grp-chips one"><span class="lbl">대분류<br>(카드는 자동저장)</span>${GRPS.map((g,i)=>`<button class="grp-chip${brushGrp===g?' on':''}" style="--gc:${GRP_COLOR[g]}" onclick="setBrushGrp(${i})">${g}</button>`).join('')}</div>`;
   h+=cats.length?catSections(brushGrp,(i,g)=>`<button class="cat-chip${brushCat===cats[i]?' on':''}${chipStyle(g)}" onclick="setBrush(${i})">${esc(cats[i])}</button>`)
     :`<div class="cat-sheet-s" style="margin:0">항목 관리에서 분류항목을 먼저 만들어 주세요</div>`;
   if(brushClear)h+=`<div class="catbar-hint" style="color:#dc2626">✓ <b>분류 해제</b> 켜짐 · 아래 내역의 분류 버튼을 누르면 분류(대분류 포함)가 지워져요. <b>분류 해제</b>를 다시 누르면 꺼져요.</div>`;
@@ -1972,7 +1978,8 @@ window.pickCat=async function(i){
   closeCatSheet();
   try{await updateDoc(doc(db,'users',uid,col,id),catPatch(col,t,v,g));toast(v?`${v}(으)로 분류했어요 ✓`:'분류를 해제했어요');}catch(e){toast('분류 저장 실패');}
 };
-const csOpen=new Set();let csNames=[];
+const csOpen=new Set(),csGFold=new Set();let csNames=[],csGs=[];
+window.csGToggle=function(i){const g=csGs[i];if(g==null)return;if(csGFold.has(g))csGFold.delete(g);else csGFold.add(g);renderCatStats();};
 window.csToggle=function(i){const n=csNames[i];if(n==null)return;if(csOpen.has(n))csOpen.delete(n);else csOpen.add(n);renderCatStats();};
 function renderCatStats(){
   const el=document.getElementById('catStats');if(!el)return;
@@ -1993,7 +2000,7 @@ function renderCatStats(){
   const gOrder=[...GRPS,''];
   const rows=Object.values(by).map(o=>({...o,spend:o.card+o.out}))
     .sort((a,b)=>(gOrder.indexOf(a.g)-gOrder.indexOf(b.g))||(b.spend-a.spend)||(b.inn-a.inn));
-  csNames=rows.map(r=>r.key);
+  csNames=rows.map(r=>r.key);csGs=[];
   const totSpend=rows.filter(r=>r.g!=='수입').reduce((s,r)=>s+r.spend,0);
   const totInc=rows.filter(r=>r.g==='수입').reduce((s,r)=>s+r.inn-r.out,0);
   const maxS=Math.max(1,...rows.map(r=>r.spend)),maxI=Math.max(1,...rows.map(r=>r.inn));
@@ -2007,7 +2014,9 @@ function renderCatStats(){
       if(r.g!==lastG){lastG=r.g;
         const gs=rows.filter(x=>x.g===r.g);
         const gt=r.g==='수입'?gs.reduce((s,x)=>s+x.inn-x.out,0):gs.reduce((s,x)=>s+x.spend,0);
-        head=`<div class="cs-ghead" style="${r.g?`color:${GRP_COLOR[r.g]};background:${GRP_COLOR[r.g]}14`:''}"><span>${r.g?esc(r.g):'⚠ 대분류 없음'}</span><b>${fmt(gt)}</b></div>`;}
+        if(!csGs.includes(r.g))csGs.push(r.g);
+        head=`<div class="cs-ghead" onclick="csGToggle(${csGs.indexOf(r.g)})" style="cursor:pointer;${r.g?`color:${GRP_COLOR[r.g]};background:${GRP_COLOR[r.g]}14`:''}"><span>${csGFold.has(r.g)?'▸':'▾'} ${r.g?esc(r.g):'⚠ 대분류 없음'}</span><b>${fmt(gt)}</b></div>`;}
+      if(csGFold.has(r.g))return head;
       const parts=[];if(r.card)parts.push(`카드 ${fmt(r.card)}`);if(r.out)parts.push(`출금 ${fmt(r.out)}`);if(r.inn)parts.push(`입금 ${fmt(r.inn)}`);
       const main=r.g==='수입'?`<span style="color:${GRP_COLOR['수입']}">+${fmt(r.inn-r.out)}</span>`:r.spend?fmt(r.spend):`<span class="bk-in">+${fmt(r.inn)}</span>`;
       const pct=r.g!=='수입'&&r.spend&&totSpend?` · ${Math.round(r.spend/totSpend*100)}%`:'';
