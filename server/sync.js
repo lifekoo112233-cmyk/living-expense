@@ -27,7 +27,13 @@ async function monthSig(uid) {
 (async () => {
   // 자동기록 설정(settings/autolog)이 있는 사용자만 처리
   const sets = (await db.collectionGroup('settings').get()).docs.filter(d => d.id === 'autolog' && d.ref.parent.parent && d.ref.parent.parent.parent.id === 'users');
-  console.log(`자동기록 사용자 ${sets.length}명`);
+  console.log(`프로젝트 ${JSON.parse(sa).project_id} · 자동기록 사용자 ${sets.length}명`);
+  if (!sets.length) {   // 진단용: 개수만 출력
+    const all = await db.collectionGroup('settings').get();
+    const us = await db.collection('users').listDocuments();
+    const cols = await db.listCollections();
+    console.log(`진단: settings 문서 ${all.size}개, users 아래 ${us.length}개, 최상위 컬렉션 ${cols.map(c => c.id).join(',')}`);
+  }
   for (const cfgSnap of sets) {
     const u = cfgSnap.ref.parent.parent;
     const cfg = cfgSnap.data();
