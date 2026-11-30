@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">생활비 위젯</string>
+    <string name="wdesc">이번 달 카드결제 · 국민은행 · 농협 입출금 합계</string>
+</resources>
