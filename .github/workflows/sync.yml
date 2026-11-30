@@ -1,0 +1,29 @@
+# 생활비 앱 자동 정리: 몇 분마다 쌓인 결제·입출금 알림을 기록으로 정리하고 홈 화면 위젯 숫자를 갱신
+# 필요한 비밀값: Settings → Secrets and variables → Actions → FIREBASE_SA (Firebase 서비스 계정 키 JSON 전체)
+name: 알림 자동 정리
+on:
+  schedule:
+    - cron: '*/5 * * * *'   # 5분마다 (GitHub 사정에 따라 늦어질 수 있음)
+  workflow_dispatch: {}     # Actions 탭에서 'Run workflow'로 바로 실행
+concurrency:
+  group: sync
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - run: npm ci --omit=dev
+        working-directory: server
+      - run: node sync.js
+        working-directory: server
+        env:
+          FIREBASE_SA: ${{ secrets.FIREBASE_SA }}

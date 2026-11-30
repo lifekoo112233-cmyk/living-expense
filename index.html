@@ -1730,7 +1730,7 @@ function renderDiv(){
 }
 
 // ── 결제알림 자동기록 (토스 알림 → MacroDroid → Firestore 수신함 → 세부내역) ──
-let alCfg={key:'',map:{'KB국민카드':'국민카드'}},alUnknown=[],alBusy=false,alAgain=false,alUnsub=null,alRetry=null;
+let alCfg={key:'',map:{'KB국민카드':'국민카드'}},alUnknown=[],alBusy=false,alAgain=false,alUnsub=null;
 let cardTx=[],cardUnsub=null;
 let bankTx=[],bankUnsub=null;
 
@@ -2193,14 +2193,7 @@ async function processInbox(){
     const token=await auth.currentUser.getIdToken();
     const r=await fetch(alInboxUrl()+'?pageSize=300',{headers:{Authorization:'Bearer '+token}});
     if(!r.ok)throw new Error('inbox '+r.status);
-    let docs=((await r.json()).documents||[]).sort((a,b)=>a.createTime.localeCompare(b.createTime));
-    // 서버(Cloud Functions)가 켜져 있으면 막 들어온 알림은 서버가 처리 → 앱은 90초 넘게 남아 있는 것만 처리(서버가 못 했을 때 대비)
-    if(alCfg.widgetKey){
-      const lim=Date.now()-90*1000;
-      const young=docs.filter(d=>new Date(d.createTime).getTime()>lim);
-      if(young.length){const wait=Math.max(5000,new Date(young[0].createTime).getTime()+91*1000-Date.now());clearTimeout(alRetry);alRetry=setTimeout(processInbox,wait);}
-      docs=docs.filter(d=>new Date(d.createTime).getTime()<=lim);
-    }
+    const docs=((await r.json()).documents||[]).sort((a,b)=>a.createTime.localeCompare(b.createTime));
     const unknown=[];let added=0,canceled=0,dupes=0,banked=0,mapChanged=false;const fresh=[];
     for(const d of docs){
       const id=d.name.split('/').pop();
@@ -2313,8 +2306,8 @@ function renderAutolog(){
     `</div>`:'')+
     `<div class="al-step"><div class="al-h">📱 홈 화면 위젯 (KWGT)</div>`+
       (alCfg.widgetKey
-        ?`<div class="al-desc">✅ 서버 자동처리 켜짐 · 앱을 안 열어도 결제가 바로 기록되고 위젯 숫자도 갱신돼요.</div><div class="al-label">위젯 주소 (KWGT에 넣기 · 남에게 보이지 마세요)</div><div class="al-row"><code class="al-code wrap">${esc(widgetUrl())}</code><button class="al-btn ghost" onclick="alCopy('widget')">복사</button></div>`
-        :`<div class="al-desc">서버 자동처리를 설치하면 첫 결제·입출금 알림 뒤에 여기에 위젯 주소가 나타나요.</div>`)+
+        ?`<div class="al-desc">✅ 자동 정리 켜짐 · 앱을 안 열어도 5~15분마다 결제가 기록되고 위젯 숫자도 갱신돼요. 앱을 열면 그 자리에서 바로 정리돼요.</div><div class="al-label">위젯 주소 (KWGT에 넣기 · 남에게 보이지 마세요)</div><div class="al-row"><code class="al-code wrap">${esc(widgetUrl())}</code><button class="al-btn ghost" onclick="alCopy('widget')">복사</button></div>`
+        :`<div class="al-desc">GitHub 자동 정리를 설정하면 몇 분 뒤 여기에 위젯 주소가 나타나요.</div>`)+
     `</div>`+
     `<div class="al-step"><div class="al-h">③ 카드 이름 바꾸기</div>`+
       `<div class="al-desc">알림에 찍히는 카드사 이름을 세부내역에서 쓸 이름으로 바꿔요. 새 카드가 들어오면 자동으로 추가돼요.</div>`+

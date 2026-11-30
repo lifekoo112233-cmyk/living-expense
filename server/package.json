@@ -1,0 +1,9 @@
+{
+  "name": "living-expense-sync",
+  "private": true,
+  "main": "sync.js",
+  "engines": { "node": ">=20" },
+  "dependencies": {
+    "firebase-admin": "^13.0.0"
+  }
+}

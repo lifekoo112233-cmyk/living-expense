@@ -1,18 +1,8 @@
-// 생활비 앱 서버 기능 (Cloud Functions for Firebase)
-// 1) processInbox  : MacroDroid가 보낸 알림(users/{uid}/inbox)이 들어오면 앱을 안 열어도 바로 카드/입출금 기록으로 정리
-// 2) widget 갱신   : 카드/입출금 기록이 바뀔 때마다 위젯용 요약(widget/{위젯키})을 다시 계산
+// 생활비 앱 서버 동기화 공용 코드 (GitHub Actions의 sync.js가 사용)
+// 1) processInboxDoc : MacroDroid가 보낸 알림(users/{uid}/inbox)을 앱을 안 열어도 카드/입출금 기록으로 정리
+// 2) rebuildWidget   : 위젯용 요약(widget/{위젯키})을 다시 계산
 // 해석 규칙은 index.html(앱)의 parseTossNoti / parseWalletNoti / parseBankNoti / splitLoc 와 같게 유지할 것
-const { onDocumentCreated, onDocumentWritten } = require('firebase-functions/v2/firestore');
-const { setGlobalOptions, logger } = require('firebase-functions/v2');
-const admin = require('firebase-admin');
 const crypto = require('crypto');
-
-admin.initializeApp();
-const db = admin.firestore();
-
-// Firestore 데이터베이스 위치와 같아야 함 (콘솔 → Firestore → 데이터베이스 위치 확인)
-const REGION = 'asia-northeast3';
-setGlobalOptions({ region: REGION, maxInstances: 2, memory: '256MiB' });
 
 // ── 날짜: 한국 시간 기준 ──
 const KST = 9 * 3600 * 1000;
@@ -78,61 +68,60 @@ function bankOf(t) {
   return best || '국민은행';
 }
 
-// ── 1) 알림 처리 ──
-exports.processInbox = onDocumentCreated('users/{uid}/inbox/{id}', async event => {
-  const snap = event.data; if (!snap) return;
-  const { uid, id } = event.params;
+// ── 1) 알림 처리 ── (반환: 'card' | 'cancel' | 'dup' | 'bank' | 'unknown' | 'skip')
+async function processInboxDoc(db, uid, snap, cfg) {
   const userRef = db.doc(`users/${uid}`);
   const f = snap.data() || {};
-  const cfgRef = userRef.collection('settings').doc('autolog');
-  const cfg = (await cfgRef.get()).data() || {};
-  // 키가 안 맞는 문서는 건드리지 않음 (앱의 보안 규칙이 이미 막지만 한 번 더 확인)
-  if (cfg.key && f.key !== cfg.key) { logger.warn('key mismatch', uid, id); return; }
-
+  if (cfg.key && f.key !== cfg.key) return 'skip';      // 키가 안 맞는 문서는 건드리지 않음
   const title = f.title || '';
   const lc = splitLoc(f.text || ''); const text = lc.text; const loc = lc.loc;
   const atMs = snap.createTime ? snap.createTime.toMillis() : Date.now();
   const date = kstDate(atMs);
+  const id = snap.id;
 
   const p = parseTossNoti(title, text) || parseWalletNoti(title, text);
   if (!p) {
     const b = parseBankNoti(title, text);
-    if (!b) return;                                     // 모르는 알림 → inbox에 남겨 둠(앱의 '인식 못한 알림'에서 보임)
+    if (!b) return 'unknown';                           // 모르는 알림 → inbox에 남겨 둠(앱의 '인식 못한 알림'에서 보임)
     await userRef.collection('banklog').doc('auto_' + id).set({ ...b, date, at: atMs });
     await snap.ref.delete();
-    return;
+    return 'bank';
   }
-
-  const map = cfg.map || { 'KB국민카드': '국민카드' };
+  const map = cfg.map || (cfg.map = { 'KB국민카드': '국민카드' });
   if (!(p.card in map)) {
     const d = WALLET_DEFAULT_NAMES.find(([re]) => re.test(p.card));
     map[p.card] = d ? d[1] : p.card;
-    await cfgRef.set({ map }, { merge: true });
+    await userRef.collection('settings').doc('autolog').set({ map: { [p.card]: map[p.card] } }, { merge: true });
   }
   const name = (map[p.card] || p.card).trim() || p.card;
   const rec = { card: name, amount: p.amount, merchant: p.merchant, plan: p.plan, date, at: atMs };
   if (loc) rec.loc = loc;
   const col = userRef.collection('cardtx');
   const ref = col.doc('auto_' + id);
-
+  // 앱이 그 사이 먼저 처리했으면(알림이 이미 지워짐) 건너뜀 → 취소가 두 번 적용되는 것 방지
+  if (!(await snap.ref.get()).exists) return 'skip';
+  let res;
   if (p.cancel) {
     const qs = await col.where('card', '==', name).where('amount', '==', p.amount).get();
     const hit = qs.docs.filter(d => d.data().merchant === p.merchant && d.id !== ref.id).sort((a, b) => (b.data().at || 0) - (a.data().at || 0))[0];
     if (hit) await hit.ref.delete();
     else await ref.set({ ...rec, amount: -p.amount, cancel: true });
+    res = 'cancel';
   } else {
     // 같은 결제가 다른 앱 알림으로 이미 들어왔으면(같은 카드·금액, 5분 이내) 건너뛰기
     const qs = await col.where('card', '==', name).where('amount', '==', p.amount).get();
     const dup = qs.docs.some(d => { const t = d.data(); return d.id !== ref.id && !t.cancel && Math.abs((t.at || 0) - atMs) < 5 * 60 * 1000; });
     if (!dup) await ref.set(rec);
+    res = dup ? 'dup' : 'card';
   }
   await snap.ref.delete();
-});
+  return res;
+}
 
 // ── 2) 위젯 요약 ──
 // 카드/입출금 탭 맨 위 박스와 같은 숫자: 이번 달 카드결제 합계·카드별·건수 / 국민은행·농협 출금·입금·건수
 const won = n => (n < 0 ? '-' : '') + '₩' + Math.abs(Math.round(n)).toLocaleString('ko-KR');
-async function ensureWidgetKey(uid) {
+async function ensureWidgetKey(db, uid) {
   const ref = db.doc(`users/${uid}/settings/autolog`);
   return db.runTransaction(async tr => {
     const s = await tr.get(ref);
@@ -143,7 +132,7 @@ async function ensureWidgetKey(uid) {
     return nk;
   });
 }
-async function rebuildWidget(uid) {
+async function rebuildWidget(db, uid) {
   const now = Date.now();
   const k = kstMonth(now), from = k + '-01', to = nextMonth(k) + '-01';
   const userRef = db.doc(`users/${uid}`);
@@ -190,18 +179,7 @@ async function rebuildWidget(uid) {
   };
   cards.slice(0, 4).forEach((c, i) => { w[`card${i + 1}_name`] = c.name; w[`card${i + 1}_sum`] = won(c.sum); });
   for (let i = cards.length; i < 4; i++) { w[`card${i + 1}_name`] = ''; w[`card${i + 1}_sum`] = ''; }
-  const key = await ensureWidgetKey(uid);
+  const key = await ensureWidgetKey(db, uid);
   await db.doc(`widget/${key}`).set(w);
 }
-exports.widgetOnCard = onDocumentWritten('users/{uid}/cardtx/{id}', e => rebuildWidget(e.params.uid));
-exports.widgetOnBank = onDocumentWritten('users/{uid}/banklog/{id}', e => rebuildWidget(e.params.uid));
-
-// 달이 바뀌면(기록이 없어도) 위젯을 새 달로 — 매일 0시 5분(한국 시간)
-const { onSchedule } = require('firebase-functions/v2/scheduler');
-exports.widgetDaily = onSchedule({ schedule: '5 0 * * *', timeZone: 'Asia/Seoul' }, async () => {
-  const users = await db.collection('users').listDocuments();
-  for (const u of users) {
-    const s = await u.collection('settings').doc('autolog').get();
-    if (s.exists && s.data().widgetKey) await rebuildWidget(u.id);
-  }
-});
+module.exports = { processInboxDoc, rebuildWidget, parseTossNoti, parseWalletNoti, parseBankNoti, splitLoc, kstDate };
