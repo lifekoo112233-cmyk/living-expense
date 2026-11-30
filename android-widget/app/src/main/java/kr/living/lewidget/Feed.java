@@ -133,25 +133,27 @@ public final class Feed {
         }
         JSONObject d = data(c);
         if (d == null) {
-            msg(v, "불러오는 중… (↻ 눌러 새로고침)");
+            msg(v, "불러오는 중… 잠시 뒤 자동으로 나와요");
             return v;
         }
         v.setViewVisibility(R.id.msg, View.GONE);
         v.setViewVisibility(R.id.tiles, View.VISIBLE);
-        v.setTextViewText(R.id.updated, "갱신 " + d.optString("updated"));
+        // 갱신 시각은 ↻ 아래에 시:분만
+        String up = d.optString("updated");
+        v.setTextViewText(R.id.updated, up.contains(" ") ? up.substring(up.indexOf(' ') + 1) : up);
 
-        v.setTextViewText(R.id.card_title, d.optString("card_title", "💳 카드결제"));
+        String month = d.optString("month");
+        v.setTextViewText(R.id.card_title, "💳 " + month + " 카드");
         v.setTextViewText(R.id.card_main, d.optString("card_total"));
-        String lines = d.optString("card_lines");
-        v.setTextViewText(R.id.card_sub, (lines.isEmpty() ? "" : lines + "\n") + d.optString("card_count"));
+        v.setTextViewText(R.id.card_sub, d.optString("card_count"));
 
-        v.setTextViewText(R.id.kb_title, "🏦 국민은행");
-        v.setTextViewText(R.id.kb_main, "출금 " + d.optString("kb_out"));
-        v.setTextViewText(R.id.kb_sub, "입금 " + d.optString("kb_in") + "\n" + d.optString("kb_count"));
+        v.setTextViewText(R.id.kb_title, "🏦 국민 출금");
+        v.setTextViewText(R.id.kb_main, d.optString("kb_out"));
+        v.setTextViewText(R.id.kb_sub, "입금 " + d.optString("kb_in"));
 
-        v.setTextViewText(R.id.nh_title, "🏦 농협은행");
-        v.setTextViewText(R.id.nh_main, "출금 " + d.optString("nh_out"));
-        v.setTextViewText(R.id.nh_sub, "입금 " + d.optString("nh_in") + "\n" + d.optString("nh_count"));
+        v.setTextViewText(R.id.nh_title, "🏦 농협 출금");
+        v.setTextViewText(R.id.nh_main, d.optString("nh_out"));
+        v.setTextViewText(R.id.nh_sub, "입금 " + d.optString("nh_in"));
         return v;
     }
 
