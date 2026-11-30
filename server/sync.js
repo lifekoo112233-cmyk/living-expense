@@ -21,7 +21,7 @@ async function monthSig(uid) {
     return String(r.data().count);
   };
   const [a, b] = await Promise.all([agg('cardtx'), agg('banklog')]);
-  return `${k}|${a}|${b}`;
+  return `v2|${k}|${a}|${b}`;   // v2: 위젯 칸 형식이 바뀌면 숫자를 올려서 바로 새로 계산
 }
 
 (async () => {

@@ -145,8 +145,8 @@ async function rebuildWidget(db, uid) {
   const total = card.reduce((s, t) => s + (t.amount || 0), 0);
   const pays = card.filter(t => !t.cancel).length, cancels = card.length - pays;
   const by = {};
-  card.forEach(t => { by[t.card] = (by[t.card] || 0) + (t.amount || 0); });
-  const cards = Object.entries(by).sort((a, b) => b[1] - a[1]).map(([name, sum]) => ({ name, sum }));
+  card.forEach(t => { const o = by[t.card] || (by[t.card] = { sum: 0, cnt: 0 }); o.sum += t.amount || 0; if (!t.cancel) o.cnt++; });
+  const cards = Object.entries(by).sort((a, b) => b[1].sum - a[1].sum).map(([name, o]) => ({ name, sum: o.sum, cnt: o.cnt }));
   const bsum = b => {
     const a = bank.filter(t => bankOf(t) === b);
     return {
@@ -177,8 +177,9 @@ async function rebuildWidget(db, uid) {
       `갱신 ${updated}`,
     ].join('\n'),
   };
-  cards.slice(0, 4).forEach((c, i) => { w[`card${i + 1}_name`] = c.name; w[`card${i + 1}_sum`] = won(c.sum); });
-  for (let i = cards.length; i < 4; i++) { w[`card${i + 1}_name`] = ''; w[`card${i + 1}_sum`] = ''; }
+  // 카드별 칸(위젯): 이번 달 쓴 순서대로 최대 4장
+  cards.slice(0, 4).forEach((c, i) => { w[`card${i + 1}_name`] = c.name; w[`card${i + 1}_sum`] = won(c.sum); w[`card${i + 1}_count`] = `${c.cnt}건`; });
+  for (let i = cards.length; i < 4; i++) { w[`card${i + 1}_name`] = ''; w[`card${i + 1}_sum`] = ''; w[`card${i + 1}_count`] = ''; }
   const key = await ensureWidgetKey(db, uid);
   await db.doc(`widget/${key}`).set(w);
 }
