@@ -1730,7 +1730,7 @@ function renderDiv(){
 }
 
 // ── 결제알림 자동기록 (토스 알림 → MacroDroid → Firestore 수신함 → 세부내역) ──
-let alCfg={key:'',map:{'KB국민카드':'국민카드'}},alUnknown=[],alBusy=false,alAgain=false,alUnsub=null;
+let alCfg={key:'',map:{'KB국민카드':'국민카드'}},alUnknown=[],alBusy=false,alAgain=false,alUnsub=null,alRetry=null;
 let cardTx=[],cardUnsub=null;
 let bankTx=[],bankUnsub=null;
 
@@ -2168,11 +2168,15 @@ function parseTossNoti(title,text){
 async function loadAutologCfg(){
   try{
     const s=await getDoc(doc(db,'users',uid,'settings','autolog'));
-    if(s.exists())alCfg={key:s.data().key||'',map:s.data().map||{},bankRules:s.data().bankRules||[]};
+    if(s.exists())alCfg={key:s.data().key||'',map:s.data().map||{},bankRules:s.data().bankRules||[],widgetKey:s.data().widgetKey||''};
   }catch(e){console.error(e);}
   renderAutolog();
 }
-async function saveAutologCfg(){await setDoc(doc(db,'users',uid,'settings','autolog'),{key:alCfg.key,map:alCfg.map,bankRules:alCfg.bankRules||[]});}
+// updateDoc: 서버가 만든 widgetKey 같은 다른 칸은 그대로 두고 이 세 칸만 바꿈
+async function saveAutologCfg(){
+  const ref=doc(db,'users',uid,'settings','autolog'),d={key:alCfg.key,map:alCfg.map,bankRules:alCfg.bankRules||[]};
+  try{await updateDoc(ref,d);}catch(e){await setDoc(ref,d,{merge:true});}
+}
 
 function listenInbox(){
   if(alUnsub)alUnsub();
@@ -2189,7 +2193,14 @@ async function processInbox(){
     const token=await auth.currentUser.getIdToken();
     const r=await fetch(alInboxUrl()+'?pageSize=300',{headers:{Authorization:'Bearer '+token}});
     if(!r.ok)throw new Error('inbox '+r.status);
-    const docs=((await r.json()).documents||[]).sort((a,b)=>a.createTime.localeCompare(b.createTime));
+    let docs=((await r.json()).documents||[]).sort((a,b)=>a.createTime.localeCompare(b.createTime));
+    // 서버(Cloud Functions)가 켜져 있으면 막 들어온 알림은 서버가 처리 → 앱은 90초 넘게 남아 있는 것만 처리(서버가 못 했을 때 대비)
+    if(alCfg.widgetKey){
+      const lim=Date.now()-90*1000;
+      const young=docs.filter(d=>new Date(d.createTime).getTime()>lim);
+      if(young.length){const wait=Math.max(5000,new Date(young[0].createTime).getTime()+91*1000-Date.now());clearTimeout(alRetry);alRetry=setTimeout(processInbox,wait);}
+      docs=docs.filter(d=>new Date(d.createTime).getTime()<=lim);
+    }
     const unknown=[];let added=0,canceled=0,dupes=0,banked=0,mapChanged=false;const fresh=[];
     for(const d of docs){
       const id=d.name.split('/').pop();
@@ -2240,6 +2251,7 @@ window.toggleAutolog=function(){
   const c=document.getElementById('autologCard');
   c.style.display=c.style.display==='none'?'flex':'none';
   renderAutolog();
+  if(c.style.display!=='none'&&uid)loadAutologCfg();   // 서버가 만든 위젯 주소 등 최신 설정 다시 읽기
 };
 window.alNewKey=async function(){
   if(alCfg.key&&!confirm('키를 새로 만들면 MacroDroid에 넣은 본문도 새 키로 바꿔야 해요. 계속할까요?'))return;
@@ -2249,7 +2261,7 @@ window.alNewKey=async function(){
   renderAutolog();
 };
 window.alCopy=function(which){
-  const v=which==='url'?alInboxUrl():alBody();
+  const v=which==='url'?alInboxUrl():which==='widget'?widgetUrl():alBody();
   (navigator.clipboard?navigator.clipboard.writeText(v):Promise.reject()).then(()=>toast('복사됐어요 ✓'),()=>{prompt('아래 내용을 복사하세요',v);});
 };
 window.alSaveMap=async function(){
@@ -2277,6 +2289,7 @@ window.alDelUnknown=async function(id){
   try{await deleteDoc(doc(db,'users',uid,'inbox',id));}catch(e){toast('삭제 실패');}
   alUnknown=alUnknown.filter(u=>u.id!==id);renderAutolog();
 };
+const widgetUrl=()=>`${FS_BASE}/widget/${alCfg.widgetKey}`;
 const alBody=()=>`{"fields":{"title":{"stringValue":"여기에_알림제목"},"text":{"stringValue":"여기에_알림내용 [위치:여기에_위치]"},"key":{"stringValue":"${alCfg.key}"}}}`;
 
 function renderAutolog(){
@@ -2298,6 +2311,11 @@ function renderAutolog(){
       `<div class="al-desc">붙여넣은 뒤 <b>여기에_알림제목</b>, <b>여기에_알림내용</b> 글자를 지우고 그 자리에 MacroDroid의 <b>…</b> 버튼으로 '알림 제목', '알림 텍스트'를 넣으세요.</div>`+
       `<div class="al-desc">📍 결제 위치도 남기려면 HTTP 요청 앞에 <b>'위치 공유'</b> 동작을 넣어 위치를 변수(위도,경도 형식)에 저장하고, <b>여기에_위치</b> 자리에 <b>…</b> 버튼으로 그 변수를 넣으세요. 위치가 필요 없으면 <b>[위치:여기에_위치]</b> 부분을 통째로 지우면 돼요.</div>`+
     `</div>`:'')+
+    `<div class="al-step"><div class="al-h">📱 홈 화면 위젯 (KWGT)</div>`+
+      (alCfg.widgetKey
+        ?`<div class="al-desc">✅ 서버 자동처리 켜짐 · 앱을 안 열어도 결제가 바로 기록되고 위젯 숫자도 갱신돼요.</div><div class="al-label">위젯 주소 (KWGT에 넣기 · 남에게 보이지 마세요)</div><div class="al-row"><code class="al-code wrap">${esc(widgetUrl())}</code><button class="al-btn ghost" onclick="alCopy('widget')">복사</button></div>`
+        :`<div class="al-desc">서버 자동처리를 설치하면 첫 결제·입출금 알림 뒤에 여기에 위젯 주소가 나타나요.</div>`)+
+    `</div>`+
     `<div class="al-step"><div class="al-h">③ 카드 이름 바꾸기</div>`+
       `<div class="al-desc">알림에 찍히는 카드사 이름을 세부내역에서 쓸 이름으로 바꿔요. 새 카드가 들어오면 자동으로 추가돼요.</div>`+
       (maps.length?maps.map(([k,v])=>
