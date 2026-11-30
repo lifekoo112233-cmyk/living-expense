@@ -25,10 +25,11 @@ async function monthSig(uid) {
 }
 
 (async () => {
-  const users = await db.collection('users').listDocuments();
-  for (const u of users) {
-    const cfgSnap = await u.collection('settings').doc('autolog').get();
-    if (!cfgSnap.exists) continue;
+  // 자동기록 설정(settings/autolog)이 있는 사용자만 처리
+  const sets = (await db.collectionGroup('settings').get()).docs.filter(d => d.id === 'autolog' && d.ref.parent.parent && d.ref.parent.parent.parent.id === 'users');
+  console.log(`자동기록 사용자 ${sets.length}명`);
+  for (const cfgSnap of sets) {
+    const u = cfgSnap.ref.parent.parent;
     const cfg = cfgSnap.data();
     const count = {};
     const inbox = await u.collection('inbox').get();
