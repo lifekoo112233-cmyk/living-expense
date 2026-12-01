@@ -2154,12 +2154,18 @@ function parseTossNoti(title,text){
   if(!/결제/.test(all))return null;
   const am=all.match(/([\d,]+)\s*원/);if(!am)return null;
   const amount=parseInt(am[1].replace(/,/g,''),10);if(!amount)return null;
-  const line=text.includes('|')?text:(title.includes('|')?title:'');
-  if(!line)return null;
-  const parts=line.split('|');
+  let sep='|';
+  let line=text.includes('|')?text:(title.includes('|')?title:'');
+  if(!line){   // 토스페이 등: "청춘대로 톡톡카드 · 삼성화재 다이렉트(일시불) 보너스 포인트 적립 가능"
+    line=[text,title].find(x=>/\s[·•]\s/.test(x))||'';
+    if(!line)return null;
+    sep=line.match(/\s([·•])\s/)[1];
+  }
+  const parts=line.split(sep);
   const card=parts[0].replace(/[\d,]+\s*원\s*결제(\s*취소)?/,'').trim();
-  const rest=parts.slice(1).join('|').trim();
-  const inst=rest.match(/\(([^()]*)\)\s*$/);
+  const rest=parts.slice(1).join(sep).trim();
+  // 할부 표시: 끝에 (일시불) / 뒤에 다른 글이 더 붙어 있으면 (일시불)·(3개월 할부) 같은 괄호를 찾음
+  const inst=rest.match(/\(([^()]*)\)\s*$/)||rest.match(/\(((?:일시불|[^()]*할부|\d+\s*개월)[^()]*)\)/);
   const merchant=(inst?rest.slice(0,inst.index):rest).trim();
   if(!card)return null;
   return{amount,card,merchant:merchant||'(가맹점 없음)',plan:inst?inst[1].trim():'',cancel:/취소/.test(all)};
@@ -2214,7 +2220,7 @@ async function processInbox(){
       const name=(alCfg.map[p.card]||p.card).trim()||p.card;
       const date=`${at.getFullYear()}-${pad2(at.getMonth()+1)}-${pad2(at.getDate())}`;
       const ref=doc(db,'users',uid,'cardtx','auto_'+id);   // 같은 알림은 몇 번 처리해도 1건
-      const rec={card:name,amount:p.amount,merchant:p.merchant,plan:p.plan,date,at:at.getTime()};
+      const rec={card:name,raw:p.card,amount:p.amount,merchant:p.merchant,plan:p.plan,date,at:at.getTime()};
       if(loc)rec.loc=loc;
       if(p.cancel){
         const hit=cardTx.filter(t=>t.amount===p.amount&&t.card===name&&t.merchant===p.merchant).sort((a,b)=>(b.at||0)-(a.at||0))[0];
@@ -2258,8 +2264,19 @@ window.alCopy=function(which){
   (navigator.clipboard?navigator.clipboard.writeText(v):Promise.reject()).then(()=>toast('복사됐어요 ✓'),()=>{prompt('아래 내용을 복사하세요',v);});
 };
 window.alSaveMap=async function(){
+  const before={...alCfg.map};
   document.querySelectorAll('.al-map-in').forEach(i=>{alCfg.map[i.dataset.card]=i.value.trim()||i.dataset.card;});
-  try{await saveAutologCfg();toast('카드 이름 저장됐어요 ✓');}catch(e){toast('저장 실패: '+e.message);}
+  try{await saveAutologCfg();}catch(e){toast('저장 실패: '+e.message);return;}
+  // 이미 기록된 결제의 카드 이름도 같이 바꿈 (원래 알림 카드 이름이 남아 있는 기록, 또는 그 이름을 쓰는 알림 카드가 하나뿐일 때)
+  let n=0;
+  for(const [raw,nv] of Object.entries(alCfg.map)){
+    const ov=before[raw];if(ov==null||ov===nv)continue;
+    const shared=Object.entries(before).some(([r,v])=>r!==raw&&v===ov);
+    for(const t of cardTx.filter(t=>t.raw===raw||(!t.raw&&t.card===ov&&!shared))){
+      try{await updateDoc(doc(db,'users',uid,'cardtx',t.id),{card:nv});n++;}catch(e){}
+    }
+  }
+  toast(n?`카드 이름 저장됐어요 ✓ (지난 기록 ${n}건도 바꿈)`:'카드 이름 저장됐어요 ✓');
 };
 window.alDelMap=async function(card){
   delete alCfg.map[card];
@@ -2277,6 +2294,22 @@ window.alSaveRules=async function(){
   alReadRules();alCfg.bankRules=alCfg.bankRules.filter(r=>r.kw&&r.name);
   try{await saveAutologCfg();toast('분류 규칙 저장됐어요 ✓');}catch(e){toast('저장 실패: '+e.message);}
   renderAutolog();renderCards();
+};
+// 인식 못한 알림을 직접 카드 결제로 기록: 카드 이름·금액·가맹점을 물어보고 카드/입출금 탭에 넣음
+window.alAddUnknown=async function(id){
+  const u=alUnknown.find(x=>x.id===id);if(!u)return;
+  const names=[...new Set(Object.values(alCfg.map||{}).map(x=>String(x).trim()).filter(Boolean))];
+  const card=(prompt(`어느 카드로 넣을까요?${names.length?`\n(${names.join(', ')})`:''}`,names[0]||'')||'').trim();if(!card)return;
+  const am=(u.title+' '+u.text).match(/([\d,]+)\s*원/);
+  const amount=parseInt(String(prompt('금액(원)',am?am[1].replace(/,/g,''):'')||'').replace(/[^\d-]/g,''),10);
+  if(!amount){toast('금액을 확인해 주세요');return;}
+  const merchant=(prompt('가맹점',(u.text||u.title||'').slice(0,40))||'').trim()||'(가맹점 없음)';
+  const at=u.at;
+  try{
+    await setDoc(doc(db,'users',uid,'cardtx','auto_'+id),{card,amount,merchant,plan:'',date:`${at.getFullYear()}-${pad2(at.getMonth()+1)}-${pad2(at.getDate())}`,at:at.getTime()});
+    await deleteDoc(doc(db,'users',uid,'inbox',id));
+    alUnknown=alUnknown.filter(x=>x.id!==id);renderAutolog();toast('카드 결제로 넣었어요 ✓');
+  }catch(e){toast('넣기 실패');}
 };
 window.alDelUnknown=async function(id){
   try{await deleteDoc(doc(db,'users',uid,'inbox',id));}catch(e){toast('삭제 실패');}
@@ -2327,7 +2360,7 @@ function renderAutolog(){
     `</div>`+
     (alUnknown.length?
     `<div class="al-step"><div class="al-h">⚠️ 인식 못한 알림 ${alUnknown.length}건</div>`+
-      alUnknown.map(u=>`<div class="al-unk"><div class="al-unk-t"><b>${esc(u.title)||'(제목 없음)'}</b><br>${esc(u.text)||'(내용 없음)'}<div class="al-unk-d">${u.at.toLocaleString('ko-KR')}</div></div><button class="fixed-del" onclick="alDelUnknown('${u.id}')">×</button></div>`).join('')+
+      alUnknown.map(u=>`<div class="al-unk"><div class="al-unk-t"><b>${esc(u.title)||'(제목 없음)'}</b><br>${esc(u.text)||'(내용 없음)'}<div class="al-unk-d">${u.at.toLocaleString('ko-KR')}</div><button class="al-btn" style="margin-top:6px;padding:5px 10px;font-size:12px" onclick="alAddUnknown('${u.id}')">💳 카드 결제로 넣기</button></div><button class="fixed-del" onclick="alDelUnknown('${u.id}')">×</button></div>`).join('')+
     `</div>`:'');
 }
 

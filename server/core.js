@@ -26,12 +26,18 @@ function parseTossNoti(title, text) {
   if (!/결제/.test(all)) return null;
   const am = all.match(/([\d,]+)\s*원/); if (!am) return null;
   const amount = parseInt(am[1].replace(/,/g, ''), 10); if (!amount) return null;
-  const line = text.includes('|') ? text : (title.includes('|') ? title : '');
-  if (!line) return null;
-  const parts = line.split('|');
-  const card = parts[0].replace(/[\d,]+\s*원\s*결제(\s*취소)?/, '').trim();
-  const rest = parts.slice(1).join('|').trim();
-  const inst = rest.match(/\(([^()]*)\)\s*$/);
+  let sep='|';
+  let line=text.includes('|')?text:(title.includes('|')?title:'');
+  if(!line){   // 토스페이 등: "청춘대로 톡톡카드 · 삼성화재 다이렉트(일시불) 보너스 포인트 적립 가능"
+    line=[text,title].find(x=>/\s[·•]\s/.test(x))||'';
+    if(!line)return null;
+    sep=line.match(/\s([·•])\s/)[1];
+  }
+  const parts=line.split(sep);
+  const card=parts[0].replace(/[\d,]+\s*원\s*결제(\s*취소)?/,'').trim();
+  const rest=parts.slice(1).join(sep).trim();
+  // 할부 표시: 끝에 (일시불) / 뒤에 다른 글이 더 붙어 있으면 (일시불)·(3개월 할부) 같은 괄호를 찾음
+  const inst=rest.match(/\(([^()]*)\)\s*$/)||rest.match(/\(((?:일시불|[^()]*할부|\d+\s*개월)[^()]*)\)/);
   const merchant = (inst ? rest.slice(0, inst.index) : rest).trim();
   if (!card) return null;
   return { amount, card, merchant: merchant || '(가맹점 없음)', plan: inst ? inst[1].trim() : '', cancel: /취소/.test(all) };
@@ -94,7 +100,7 @@ async function processInboxDoc(db, uid, snap, cfg) {
     await userRef.collection('settings').doc('autolog').set({ map: { [p.card]: map[p.card] } }, { merge: true });
   }
   const name = (map[p.card] || p.card).trim() || p.card;
-  const rec = { card: name, amount: p.amount, merchant: p.merchant, plan: p.plan, date, at: atMs };
+  const rec = { card: name, raw: p.card, amount: p.amount, merchant: p.merchant, plan: p.plan, date, at: atMs };
   if (loc) rec.loc = loc;
   const col = userRef.collection('cardtx');
   const ref = col.doc('auto_' + id);
