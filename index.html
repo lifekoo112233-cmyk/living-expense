@@ -2157,9 +2157,9 @@ function parseTossNoti(title,text){
   let sep='|';
   let line=text.includes('|')?text:(title.includes('|')?title:'');
   if(!line){   // 토스페이 등: "청춘대로 톡톡카드 · 삼성화재 다이렉트(일시불) 보너스 포인트 적립 가능"
-    line=[text,title].find(x=>/\s[·•]\s/.test(x))||'';
+    line=[text,title].find(x=>/\s[·•∙・ㆍ‧]\s/.test(x))||'';
     if(!line)return null;
-    sep=line.match(/\s([·•])\s/)[1];
+    sep=line.match(/\s([·•∙・ㆍ‧])\s/)[1];
   }
   const parts=line.split(sep);
   const card=parts[0].replace(/[\d,]+\s*원\s*결제(\s*취소)?/,'').trim();
