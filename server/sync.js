@@ -36,7 +36,11 @@ async function monthSig(uid) {
     const inbox = await u.collection('inbox').get();
     const docs = inbox.docs.sort((a, b) => a.createTime.toMillis() - b.createTime.toMillis());
     for (const d of docs) {
-      try { const r = await processInboxDoc(db, u.id, d, cfg); count[r] = (count[r] || 0) + 1; }
+      try {
+        const r = await processInboxDoc(db, u.id, d, cfg); count[r] = (count[r] || 0) + 1;
+        // 진단: 모르는 알림의 기호 글자 코드만 출력(내용은 출력 안 함)
+        if (r === 'unknown') { const f = d.data(); const sym = [...new Set([...(f.title || '') + (f.text || '')].filter(ch => !/[\p{L}\p{N}]/u.test(ch)))].map(ch => 'U+' + ch.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')); console.log('모르는 알림 기호:', sym.join(' ')); }
+      }
       catch (e) { count.error = (count.error || 0) + 1; console.error('알림 처리 오류:', e.message); }
     }
     const sig = await monthSig(u.id);
