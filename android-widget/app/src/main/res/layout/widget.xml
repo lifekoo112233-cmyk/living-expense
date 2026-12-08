@@ -1,51 +1,52 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 한 줄(세로 1칸) 위젯: 앱 카드/입출금 탭 요약 박스처럼 3칸 — 카드결제(합계+카드별 2장) | 국민은행 | 농협은행 | ↻ -->
+<!-- 한 줄(세로 1칸) 위젯: 앱 카드/입출금 탭 요약 박스처럼 3칸 — 카드결제(합계+카드별 2장) | 국민은행 | 농협은행 | ↻
+     세 줄이 위젯 높이를 나눠 쓰고, 칸 크기에 맞춰 글자가 최대한 크게 자동 조절됨 -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/root" android:layout_width="match_parent" android:layout_height="match_parent"
-    android:background="@drawable/bg_widget" android:padding="5dp">
+    android:background="@drawable/bg_widget" android:padding="3dp">
     <TextView android:id="@+id/msg" android:layout_width="match_parent" android:layout_height="match_parent"
         android:gravity="center" android:textColor="#64748B" android:textSize="12sp" android:visibility="gone" />
     <LinearLayout android:id="@+id/tiles" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="horizontal">
         <LinearLayout android:id="@+id/card" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1.15"
-            android:layout_marginEnd="4dp" android:background="@drawable/tile" android:gravity="center_vertical" android:orientation="vertical"
-            android:paddingStart="7dp" android:paddingEnd="5dp" android:paddingTop="3dp" android:paddingBottom="3dp">
-            <TextView android:id="@+id/card_t" android:layout_width="match_parent" android:layout_height="14dp" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="7sp" android:autoSizeMaxTextSize="11sp" android:autoSizeStepGranularity="0.5sp" android:layout_marginTop="0dp"
-                android:maxLines="1" android:includeFontPadding="false" android:textColor="#0F172A" android:textStyle="bold" />
-            <LinearLayout android:id="@+id/r1" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:orientation="horizontal">
-                <TextView android:id="@+id/r1_n" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
-                    android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" android:textColor="#64748B" android:textSize="9.5sp" />
-                <TextView android:id="@+id/r1_v" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="3dp"
-                    android:maxLines="1" android:includeFontPadding="false" android:textColor="#334155" android:textSize="9.5sp" android:textStyle="bold" />
+            android:layout_marginEnd="3dp" android:background="@drawable/tile" android:orientation="vertical"
+            android:paddingStart="6dp" android:paddingEnd="5dp" android:paddingTop="2dp" android:paddingBottom="2dp">
+            <TextView android:id="@+id/card_t" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1.15" android:gravity="center_vertical"
+                android:maxLines="1" android:includeFontPadding="false" android:textColor="#0F172A" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="7sp" android:autoSizeMaxTextSize="15sp" android:autoSizeStepGranularity="0.5sp" android:textStyle="bold" />
+            <LinearLayout android:id="@+id/r1" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal">
+                <TextView android:id="@+id/r1_n" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="0.75" android:gravity="center_vertical"
+                    android:maxLines="1" android:includeFontPadding="false" android:textColor="#64748B" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="7sp" android:autoSizeMaxTextSize="13sp" android:autoSizeStepGranularity="0.5sp" />
+                <TextView android:id="@+id/r1_v" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1.25" android:gravity="center_vertical|end"
+                    android:maxLines="1" android:includeFontPadding="false" android:textColor="#334155" android:textStyle="bold" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="7sp" android:autoSizeMaxTextSize="13sp" android:autoSizeStepGranularity="0.5sp" />
             </LinearLayout>
-            <LinearLayout android:id="@+id/r2" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="1dp" android:orientation="horizontal">
-                <TextView android:id="@+id/r2_n" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
-                    android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" android:textColor="#64748B" android:textSize="9.5sp" />
-                <TextView android:id="@+id/r2_v" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="3dp"
-                    android:maxLines="1" android:includeFontPadding="false" android:textColor="#334155" android:textSize="9.5sp" android:textStyle="bold" />
+            <LinearLayout android:id="@+id/r2" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal">
+                <TextView android:id="@+id/r2_n" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="0.75" android:gravity="center_vertical"
+                    android:maxLines="1" android:includeFontPadding="false" android:textColor="#64748B" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="7sp" android:autoSizeMaxTextSize="13sp" android:autoSizeStepGranularity="0.5sp" />
+                <TextView android:id="@+id/r2_v" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1.25" android:gravity="center_vertical|end"
+                    android:maxLines="1" android:includeFontPadding="false" android:textColor="#334155" android:textStyle="bold" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="7sp" android:autoSizeMaxTextSize="13sp" android:autoSizeStepGranularity="0.5sp" />
             </LinearLayout>
         </LinearLayout>
         <LinearLayout android:id="@+id/kb" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
-            android:layout_marginEnd="4dp" android:background="@drawable/tile" android:gravity="center_vertical" android:orientation="vertical"
-            android:paddingStart="7dp" android:paddingEnd="5dp" android:paddingTop="3dp" android:paddingBottom="3dp">
-            <TextView android:id="@+id/kb_out" android:layout_width="match_parent" android:layout_height="14dp" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="7sp" android:autoSizeMaxTextSize="11sp" android:autoSizeStepGranularity="0.5sp" android:layout_marginTop="0dp"
-                android:maxLines="1" android:includeFontPadding="false" android:textColor="#DC2626" android:textStyle="bold" />
-            <TextView android:id="@+id/kb_in" android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="9.5sp" android:ellipsize="end" android:layout_marginTop="1dp"
-                android:maxLines="1" android:includeFontPadding="false" android:textColor="#2563EB" />
-            <TextView android:id="@+id/kb_cnt" android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="9.5sp" android:ellipsize="end" android:layout_marginTop="1dp"
-                android:maxLines="1" android:includeFontPadding="false" android:textColor="#94A3B8" />
+            android:layout_marginEnd="3dp" android:background="@drawable/tile" android:orientation="vertical"
+            android:paddingStart="6dp" android:paddingEnd="5dp" android:paddingTop="2dp" android:paddingBottom="2dp">
+            <TextView android:id="@+id/kb_out" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1.15" android:gravity="center_vertical"
+                android:maxLines="1" android:includeFontPadding="false" android:textColor="#DC2626" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="7sp" android:autoSizeMaxTextSize="15sp" android:autoSizeStepGranularity="0.5sp" android:textStyle="bold" />
+            <TextView android:id="@+id/kb_in" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:gravity="center_vertical"
+                android:maxLines="1" android:includeFontPadding="false" android:textColor="#2563EB" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="7sp" android:autoSizeMaxTextSize="13sp" android:autoSizeStepGranularity="0.5sp" />
+            <TextView android:id="@+id/kb_cnt" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:gravity="center_vertical"
+                android:maxLines="1" android:includeFontPadding="false" android:textColor="#94A3B8" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="7sp" android:autoSizeMaxTextSize="13sp" android:autoSizeStepGranularity="0.5sp" />
         </LinearLayout>
         <LinearLayout android:id="@+id/nh" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
-            android:layout_marginEnd="4dp" android:background="@drawable/tile" android:gravity="center_vertical" android:orientation="vertical"
-            android:paddingStart="7dp" android:paddingEnd="5dp" android:paddingTop="3dp" android:paddingBottom="3dp">
-            <TextView android:id="@+id/nh_out" android:layout_width="match_parent" android:layout_height="14dp" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="7sp" android:autoSizeMaxTextSize="11sp" android:autoSizeStepGranularity="0.5sp" android:layout_marginTop="0dp"
-                android:maxLines="1" android:includeFontPadding="false" android:textColor="#DC2626" android:textStyle="bold" />
-            <TextView android:id="@+id/nh_in" android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="9.5sp" android:ellipsize="end" android:layout_marginTop="1dp"
-                android:maxLines="1" android:includeFontPadding="false" android:textColor="#2563EB" />
-            <TextView android:id="@+id/nh_cnt" android:layout_width="match_parent" android:layout_height="wrap_content" android:textSize="9.5sp" android:ellipsize="end" android:layout_marginTop="1dp"
-                android:maxLines="1" android:includeFontPadding="false" android:textColor="#94A3B8" />
+            android:layout_marginEnd="3dp" android:background="@drawable/tile" android:orientation="vertical"
+            android:paddingStart="6dp" android:paddingEnd="5dp" android:paddingTop="2dp" android:paddingBottom="2dp">
+            <TextView android:id="@+id/nh_out" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1.15" android:gravity="center_vertical"
+                android:maxLines="1" android:includeFontPadding="false" android:textColor="#DC2626" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="7sp" android:autoSizeMaxTextSize="15sp" android:autoSizeStepGranularity="0.5sp" android:textStyle="bold" />
+            <TextView android:id="@+id/nh_in" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:gravity="center_vertical"
+                android:maxLines="1" android:includeFontPadding="false" android:textColor="#2563EB" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="7sp" android:autoSizeMaxTextSize="13sp" android:autoSizeStepGranularity="0.5sp" />
+            <TextView android:id="@+id/nh_cnt" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:gravity="center_vertical"
+                android:maxLines="1" android:includeFontPadding="false" android:textColor="#94A3B8" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="7sp" android:autoSizeMaxTextSize="13sp" android:autoSizeStepGranularity="0.5sp" />
         </LinearLayout>
         <LinearLayout android:id="@+id/refresh" android:layout_width="wrap_content" android:layout_height="match_parent"
-            android:gravity="center" android:orientation="vertical" android:paddingStart="2dp" android:paddingEnd="1dp">
+            android:gravity="center" android:orientation="vertical" android:paddingStart="1dp" android:paddingEnd="1dp">
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:includeFontPadding="false"
                 android:text="↻" android:textColor="#2D6A2E" android:textSize="15sp" android:textStyle="bold" />
             <TextView android:id="@+id/updated" android:layout_width="wrap_content" android:layout_height="wrap_content" android:includeFontPadding="false"

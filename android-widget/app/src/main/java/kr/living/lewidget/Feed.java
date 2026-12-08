@@ -144,7 +144,7 @@ public final class Feed {
         v.setTextViewText(R.id.updated, up.contains(" ") ? up.substring(up.indexOf(' ') + 1) : up);
 
         // 카드결제: 맨 윗줄 합계, 아래 두 줄 카드별(많이 쓴 순서로 2장)
-        v.setTextViewText(R.id.card_t, "💳 " + d.optString("month") + " " + d.optString("card_total", "₩0"));
+        v.setTextViewText(R.id.card_t, "카드 " + d.optString("card_total", "₩0"));
         int[][] rows = {{R.id.r1, R.id.r1_n, R.id.r1_v}, {R.id.r2, R.id.r2_n, R.id.r2_v}};
         for (int i = 0; i < 2; i++) {
             String nm = d.optString("card" + (i + 1) + "_name");
@@ -161,11 +161,11 @@ public final class Feed {
             v.setTextViewText(rows[i][2], d.optString("card" + (i + 1) + "_sum").replace("₩", ""));
         }
 
-        v.setTextViewText(R.id.kb_out, "🏦 국민 출금 " + d.optString("kb_out"));
+        v.setTextViewText(R.id.kb_out, "국민 " + d.optString("kb_out"));
         v.setTextViewText(R.id.kb_in, "입금 " + d.optString("kb_in"));
         v.setTextViewText(R.id.kb_cnt, d.optString("kb_count"));
 
-        v.setTextViewText(R.id.nh_out, "🏦 농협 출금 " + d.optString("nh_out"));
+        v.setTextViewText(R.id.nh_out, "농협 " + d.optString("nh_out"));
         v.setTextViewText(R.id.nh_in, "입금 " + d.optString("nh_in"));
         v.setTextViewText(R.id.nh_cnt, d.optString("nh_count"));
         return v;
