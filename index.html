@@ -698,6 +698,7 @@ html,body{font-family:var(--font);background:var(--bg);color:var(--text);min-hei
     <div id="cardList" style="display:flex;flex-direction:column;gap:10px"></div>
     <div id="bankList"></div>
     <div id="catStats"></div>
+    <button class="autolog-toggle" onclick="addManualCard()">✍️ 카드 결제 직접 입력</button>
     <button class="autolog-toggle" id="autologToggle" onclick="toggleAutolog()">⚡ 결제알림 자동기록 설정</button>
     <div class="fcard autolog-card" id="autologCard" style="display:none"></div>
     <div id="locSheetBg" class="cat-sheet-bg" style="display:none" onclick="if(event.target===this)closeLoc()"><div class="cat-sheet" id="locSheet"></div></div>
@@ -2326,6 +2327,22 @@ window.alAddUnknown=async function(id){
     await deleteDoc(doc(db,'users',uid,'inbox',id));
     alUnknown=alUnknown.filter(x=>x.id!==id);renderAutolog();toast('카드 결제로 넣었어요 ✓');
   }catch(e){toast('넣기 실패');}
+};
+// 알림이 안 온 카드 결제를 직접 기록: 카드·금액·가맹점·날짜를 물어보고 카드/입출금 탭에 넣음
+window.addManualCard=async function(){
+  const names=[...new Set([...Object.values(alCfg.map||{}),...cardTx.map(t=>t.card)].map(x=>String(x||'').trim()).filter(Boolean))];
+  const card=(prompt(`어느 카드로 넣을까요?${names.length?`\n(${names.join(', ')})`:''}`,names[0]||'')||'').trim();if(!card)return;
+  const amount=parseInt(String(prompt('금액(원) — 취소·환불은 앞에 - 를 붙이세요','')||'').replace(/[^\d-]/g,''),10);
+  if(!amount){toast('금액을 확인해 주세요');return;}
+  const merchant=(prompt('가맹점','')||'').trim()||'(가맹점 없음)';
+  const now=new Date();const today=`${now.getFullYear()}-${pad2(now.getMonth()+1)}-${pad2(now.getDate())}`;
+  const date=(prompt('날짜 (예: 2026-12-08)',today)||'').trim();
+  const m=date.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);if(!m){toast('날짜 형식을 확인해 주세요');return;}
+  const ds=`${m[1]}-${pad2(+m[2])}-${pad2(+m[3])}`;
+  const at=ds===today?now.getTime():new Date(+m[1],+m[2]-1,+m[3],12,0).getTime();
+  const rec={card,amount,merchant,plan:'',date:ds,at,manual:true};if(amount<0)rec.cancel=true;
+  try{await setDoc(doc(db,'users',uid,'cardtx','man_'+Date.now()),rec);toast('카드 결제로 넣었어요 ✓');}
+  catch(e){toast('넣기 실패');}
 };
 window.alDelUnknown=async function(id){
   try{await deleteDoc(doc(db,'users',uid,'inbox',id));}catch(e){toast('삭제 실패');}
