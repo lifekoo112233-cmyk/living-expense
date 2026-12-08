@@ -95,6 +95,7 @@ public final class Feed {
     }
 
     static void updateAll(Context c) {
+        updateBig(c);
         AppWidgetManager m = AppWidgetManager.getInstance(c);
         int[] ids = m.getAppWidgetIds(new ComponentName(c, WidgetProvider.class));
         if (ids.length == 0) return;
@@ -169,6 +170,80 @@ public final class Feed {
         v.setTextViewText(R.id.nh_title, "🏦 농협 출금");
         v.setTextViewText(R.id.nh_main, d.optString("nh_out"));
         v.setTextViewText(R.id.nh_sub, "입금 " + d.optString("nh_in"));
+        return v;
+    }
+
+    // ── 2칸 요약 위젯 ──
+    static void updateBig(Context c) {
+        AppWidgetManager m = AppWidgetManager.getInstance(c);
+        int[] ids = m.getAppWidgetIds(new ComponentName(c, WidgetBigProvider.class));
+        if (ids.length == 0) return;
+        RemoteViews v;
+        try {
+            v = buildBig(c);
+        } catch (Exception e) {
+            v = new RemoteViews(c.getPackageName(), R.layout.widget_big);
+            bigMsg(v, "위젯 오류: " + e.getClass().getSimpleName() + " " + e.getMessage());
+        }
+        for (int id : ids) m.updateAppWidget(id, v);
+    }
+
+    private static void bigMsg(RemoteViews v, String s) {
+        v.setViewVisibility(R.id.b_body, View.GONE);
+        v.setViewVisibility(R.id.b_refresh, View.GONE);
+        v.setViewVisibility(R.id.b_msg, View.VISIBLE);
+        v.setTextViewText(R.id.b_msg, s);
+    }
+
+    static RemoteViews buildBig(Context c) {
+        RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget_big);
+        Intent open = new Intent(Intent.ACTION_VIEW, Uri.parse(SITE));
+        v.setOnClickPendingIntent(R.id.b_root, PendingIntent.getActivity(c, 11, open,
+                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
+        Intent rf = new Intent(c, WidgetProvider.class).setAction(WidgetProvider.REFRESH);
+        v.setOnClickPendingIntent(R.id.b_refresh, PendingIntent.getBroadcast(c, 12, rf,
+                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
+        if (key(c).isEmpty()) {
+            Intent app = new Intent(c, MainActivity.class);
+            v.setOnClickPendingIntent(R.id.b_root, PendingIntent.getActivity(c, 13, app,
+                    PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
+            bigMsg(v, "눌러서 생활비 앱과 연결해 주세요");
+            return v;
+        }
+        JSONObject d = data(c);
+        if (d == null) {
+            bigMsg(v, "불러오는 중… 잠시 뒤 자동으로 나와요");
+            return v;
+        }
+        v.setViewVisibility(R.id.b_msg, View.GONE);
+        v.setViewVisibility(R.id.b_body, View.VISIBLE);
+        v.setViewVisibility(R.id.b_refresh, View.VISIBLE);
+        String up = d.optString("updated");
+        v.setTextViewText(R.id.b_refresh, "↻ " + (up.contains(" ") ? up.substring(up.indexOf(' ') + 1) : up));
+
+        // 카드결제: 합계 + 카드별(많이 쓴 순서로 최대 3장) + 건수
+        String title = d.optString("card_title");
+        v.setTextViewText(R.id.b_card_t, title.isEmpty() ? "💳 " + d.optString("month") + " 카드결제" : title);
+        v.setTextViewText(R.id.b_card_total, d.optString("card_total", "₩0"));
+        int[][] rows = {{R.id.b_r1, R.id.b_r1_n, R.id.b_r1_v}, {R.id.b_r2, R.id.b_r2_n, R.id.b_r2_v}, {R.id.b_r3, R.id.b_r3_n, R.id.b_r3_v}};
+        for (int i = 0; i < 3; i++) {
+            String nm = d.optString("card" + (i + 1) + "_name");
+            if (nm.isEmpty()) { v.setViewVisibility(rows[i][0], View.GONE); continue; }
+            v.setViewVisibility(rows[i][0], View.VISIBLE);
+            v.setTextViewText(rows[i][1], nm);
+            v.setTextViewText(rows[i][2], d.optString("card" + (i + 1) + "_sum"));
+        }
+        v.setTextViewText(R.id.b_card_cnt, d.optString("card_count", "0건"));
+
+        v.setTextViewText(R.id.b_kb_t, "🏦 국민은행");
+        v.setTextViewText(R.id.b_kb_out, "출금 " + d.optString("kb_out"));
+        v.setTextViewText(R.id.b_kb_in, "입금 " + d.optString("kb_in"));
+        v.setTextViewText(R.id.b_kb_cnt, d.optString("kb_count"));
+
+        v.setTextViewText(R.id.b_nh_t, "🏦 농협은행");
+        v.setTextViewText(R.id.b_nh_out, "출금 " + d.optString("nh_out"));
+        v.setTextViewText(R.id.b_nh_in, "입금 " + d.optString("nh_in"));
+        v.setTextViewText(R.id.b_nh_cnt, d.optString("nh_count"));
         return v;
     }
 

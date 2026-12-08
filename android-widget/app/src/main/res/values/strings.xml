@@ -2,4 +2,6 @@
 <resources>
     <string name="app_name">생활비 위젯</string>
     <string name="wdesc">이번 달 카드결제 · 국민은행 · 농협 입출금 합계</string>
+    <string name="big_name">생활비 요약</string>
+    <string name="wdesc_big">앱 카드/입출금 탭 맨 위 요약 박스와 같은 모양 (2칸)</string>
 </resources>
