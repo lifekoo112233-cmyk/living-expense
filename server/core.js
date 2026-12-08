@@ -53,6 +53,22 @@ function parseWalletNoti(title, text) {
   return { amount, card, merchant: title || '(가맹점 없음)', plan: '', cancel: /환불|취소/.test(text) };
 }
 const WALLET_DEFAULT_NAMES = [[/^Redot Card/i, '레드카드']];
+// RedotPay 앱 알림: 제목 "Transaction successful" / 내용 "Card 0000 transaction successful 가맹점명 12000.00KRW"
+// 카드 이름을 "Redot Card 끝4자리"로 만들어 월렛 알림과 같은 '레드카드'로 기록(같은 결제가 월렛으로도 오면 5분 중복 검사로 한 번만)
+function parseRedotNoti(title,text){
+  const all=(String(title||'')+' '+String(text||'')).replace(/\s+/g,' ').trim();
+  const cm=all.match(/\bCard\s*[•·*]*\s*(\d{4})\b/i);if(!cm)return null;
+  if(/fail|declin|reject|insufficient/i.test(all))return null;
+  if(!/success|complete|approved|refund|revers|cancel/i.test(all))return null;
+  const am=all.match(/([\d,]+(?:\.\d+)?)\s*KRW\b/i)||all.match(/KRW\s*([\d,]+(?:\.\d+)?)/i)||all.match(/₩\s*([\d,]+(?:\.\d+)?)/);
+  if(!am)return null;   // 원화가 아닌 결제는 '인식 못한 알림'으로 남겨 직접 기록
+  const amount=Math.round(parseFloat(am[1].replace(/,/g,'')));if(!amount)return null;
+  const body=String(text||'').replace(/\s+/g,' ').trim();
+  const mm=body.match(/(?:successful(?:ly)?|completed?|approved|refunded|refund|reversed|cancell?ed)\s*:?\s*(.*?)\s*(?:KRW\s*)?[₩]?\s*[\d,]+(?:\.\d+)?\s*(?:KRW)?\s*$/i);
+  const merchant=(mm&&mm[1]||'').replace(/^(successful(ly)?|completed?|approved)\s+/i,'').replace(/^(at|to|from)\s+/i,'').trim();
+  return{amount,card:'Redot Card '+cm[1],merchant:merchant||'(가맹점 없음)',plan:'',cancel:/refund|revers|cancel/i.test(all)};
+}
+
 function parseBankNoti(title, text) {
   const raw = (String(title || '') + ' ' + String(text || '')).replace(/\s+/g, ' ').trim();
   const t = raw.replace(/입출금/g, ' ');
@@ -85,7 +101,7 @@ async function processInboxDoc(db, uid, snap, cfg) {
   const date = kstDate(atMs);
   const id = snap.id;
 
-  const p = parseTossNoti(title, text) || parseWalletNoti(title, text);
+  const p = parseTossNoti(title, text) || parseWalletNoti(title, text) || parseRedotNoti(title, text);
   if (!p) {
     const b = parseBankNoti(title, text);
     if (!b) return 'unknown';                           // 모르는 알림 → inbox에 남겨 둠(앱의 '인식 못한 알림'에서 보임)
@@ -189,4 +205,4 @@ async function rebuildWidget(db, uid) {
   const key = await ensureWidgetKey(db, uid);
   await db.doc(`widget/${key}`).set(w);
 }
-module.exports = { processInboxDoc, rebuildWidget, parseTossNoti, parseWalletNoti, parseBankNoti, splitLoc, kstDate };
+module.exports = { processInboxDoc, rebuildWidget, parseTossNoti, parseWalletNoti, parseRedotNoti, parseBankNoti, splitLoc, kstDate };
