@@ -1369,7 +1369,7 @@ async function renderReport(resetScroll=true){
   const top5=Object.values(byAll).sort((a,b)=>b.amt-a.amt).slice(0,5);
   const monthCnt=Object.keys(expByMonth).length;
   const excludesNow=comp.length>0&&expByMonth[nowKey]>0;
-  rptExp=allExp;
+  rptExp=allExp;rptKey=key;
   if(resetScroll||!grpKey){grpKey=key;grpYear=curY;}   // 상단에서 달을 바꾸면 월별·연간 보기도 그 달/해로
   document.getElementById('statsAll').innerHTML=
     `<div class="stat-title">누적 기록</div><div class="stat-grid">`+
@@ -1388,10 +1388,16 @@ async function renderReport(resetScroll=true){
 }
 
 // ── 분야별 지출 (전체 / 월별) ──
-let grpMode='all',grpKey=null,grpYear=new Date().getFullYear(),rptExp=[],rptInc=[];
+let grpMode='all',grpKey=null,rptKey=null,grpYear=new Date().getFullYear(),rptExp=[],rptInc=[];
+// 전체·연간은 상단에서 고른 달까지만 누적 (예: 10월을 보면 10월까지)
+function grpFilter(arr){
+  const upTo=t=>!rptKey||t.date.slice(0,7)<=rptKey;
+  return grpMode==='all'?arr.filter(upTo):grpMode==='year'?arr.filter(t=>+t.date.slice(0,4)===grpYear&&upTo(t)):arr.filter(t=>t.date.slice(0,7)===grpKey);
+}
+const rptKeyLabel=()=>rptKey?`${+rptKey.slice(0,4)}년 ${+rptKey.slice(5)}월까지`:'';
 function renderGrp(){
   const box=document.getElementById('grpBox');if(!box)return;
-  const list=grpMode==='all'?rptExp:grpMode==='year'?rptExp.filter(t=>+t.date.slice(0,4)===grpYear):rptExp.filter(t=>t.date.slice(0,7)===grpKey);
+  const list=grpFilter(rptExp);
   const total=list.reduce((s,t)=>s+t.amount,0);
   const catAll={};
   list.forEach(t=>{
@@ -1418,7 +1424,7 @@ function renderGrp(){
       (rest.length?`<div class="grp-row more"><span class="grp-name">그 외 ${rest.length}개 항목</span><span class="grp-amt">${fmtAmt(restAmt)}</span></div>`:'')+
       `</div></details>`;
   }).join('');
-  const months=new Set(rptExp.map(t=>t.date.slice(0,7))).size;
+  const months=new Set(list.map(t=>t.date.slice(0,7))).size;
   const y=+grpKey.slice(0,4),m=+grpKey.slice(5);
   const yMonths=grpMode==='year'?new Set(list.map(t=>t.date.slice(0,7))).size:0;
   box.innerHTML=
@@ -1427,20 +1433,20 @@ function renderGrp(){
     (grpMode==='month'
       ?`<div class="grp-nav"><button class="month-btn" onclick="grpMove(-1)">&#8249;</button><div class="grp-nav-c"><div class="grp-nav-m">${y}년 ${m}월</div><div class="grp-nav-t">합계 ${fmtAmt(total)}</div></div><button class="month-btn" onclick="grpMove(1)">&#8250;</button></div>`
       :grpMode==='year'
-      ?`<div class="grp-nav"><button class="month-btn" onclick="grpYearMove(-1)">&#8249;</button><div class="grp-nav-c"><div class="grp-nav-m">${grpYear}년</div><div class="grp-nav-t">합계 ${fmtAmt(total)}${yMonths?` · ${yMonths}개월 · 월평균 ${fmtAmt(total/yMonths)}`:''}</div></div><button class="month-btn" onclick="grpYearMove(1)">&#8250;</button></div>`
-      :`<div class="grp-sum">전체 ${months}개월 · 합계 ${fmtAmt(total)}</div>`)+
+      ?`<div class="grp-nav"><button class="month-btn" onclick="grpYearMove(-1)">&#8249;</button><div class="grp-nav-c"><div class="grp-nav-m">${grpYear}년</div><div class="grp-nav-t">${grpYear===+(rptKey||'').slice(0,4)?`${+rptKey.slice(5)}월까지 · `:''}합계 ${fmtAmt(total)}${yMonths?` · ${yMonths}개월 · 월평균 ${fmtAmt(total/yMonths)}`:''}</div></div><button class="month-btn" onclick="grpYearMove(1)">&#8250;</button></div>`
+      :`<div class="grp-sum">${rptKeyLabel()} ${months}개월 · 합계 ${fmtAmt(total)}</div>`)+
     (catList.length?body:`<div class="empty">${grpMode==='month'?`${m}월 지출 기록이 없어요`:grpMode==='year'?`${grpYear}년 지출 기록이 없어요`:'데이터가 없어요'}</div>`);
   renderIncGrp();
 }
 // ── 수입 항목별 누적 (분야별 지출의 전체/연간/월별 선택을 그대로 따름) ──
 function renderIncGrp(){
   const box=document.getElementById('incBox');if(!box)return;
-  const list=grpMode==='all'?rptInc:grpMode==='year'?rptInc.filter(t=>+t.date.slice(0,4)===grpYear):rptInc.filter(t=>t.date.slice(0,7)===grpKey);
+  const list=grpFilter(rptInc);
   const total=list.reduce((s,t)=>s+t.amount,0);
   const by={};
   list.forEach(t=>{const o=by[t.name]||(by[t.name]={amt:0,ms:new Set()});o.amt+=t.amount;o.ms.add(t.date.slice(0,7));});
   const rows=Object.entries(by).sort((a,b)=>b[1].amt-a[1].amt);
-  const label=grpMode==='all'?'전체':grpMode==='year'?`${grpYear}년`:`${+grpKey.slice(0,4)}년 ${+grpKey.slice(5)}월`;
+  const label=grpMode==='all'?(rptKeyLabel()||'전체'):grpMode==='year'?`${grpYear}년`:`${+grpKey.slice(0,4)}년 ${+grpKey.slice(5)}월`;
   box.innerHTML=`<div class="grp-top"><div class="chart-title" style="margin:0">💰 항목별 누적 수입</div><span class="grp-cnt">${label} · 합계 ${fmtAmt(total)}</span></div>`+
     (rows.length?`<div class="grp-body" style="display:block">`+rows.map(([n,o])=>{const ip=total?Math.round(o.amt/total*100):0;
       return `<div class="grp-row"><span class="grp-name">${esc(n)}</span><span class="grp-cnt">${o.ms.size}개월</span>`+
