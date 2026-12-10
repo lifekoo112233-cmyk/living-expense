@@ -66,6 +66,23 @@ html,body{font-family:var(--font);background:var(--bg);color:var(--text);min-hei
 .tab.active{color:var(--accent);border-bottom-color:var(--accent)}
 
 /* 페이지 */
+.pm-open{width:100%;margin:0 0 10px;padding:10px;border-radius:12px;border:1.5px solid var(--border);background:var(--surface);color:var(--text);font-size:14px;font-weight:700;cursor:pointer;font-family:var(--font)}
+.pm-bg{position:fixed;inset:0;z-index:320;background:var(--surface);display:flex;flex-direction:column}
+.pm-top{display:flex;align-items:center;gap:6px;padding:8px 10px;border-bottom:1px solid var(--border)}
+.pm-x{width:36px;height:36px;border-radius:10px;border:1px solid var(--border);background:transparent;color:var(--text);font-size:18px;cursor:pointer;flex:none}
+.pm-chips{display:flex;gap:5px;flex:1;min-width:0}
+.pm-chip{flex:1;padding:7px 4px;border-radius:18px;border:1.5px solid var(--border);background:transparent;color:var(--text);font-size:12.5px;font-weight:700;cursor:pointer;font-family:var(--font);white-space:nowrap}
+.pm-chip.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.pm-tl{padding:7px 8px;border-radius:10px;border:1.5px solid #93c5fd;background:transparent;color:#2563eb;font-size:12px;font-weight:700;cursor:pointer;font-family:var(--font);flex:none}
+#pmMap{flex:1;min-height:0}
+.pm-foot{padding:9px 12px 14px;border-top:1px solid var(--border);font-size:12.5px;max-height:32vh;overflow:auto}
+.pm-sum{font-weight:700;font-size:14px;margin-bottom:6px}
+.pm-leg{display:flex;flex-wrap:wrap;gap:6px 12px;color:var(--muted)}
+.pm-leg i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:4px;vertical-align:-1px}
+.pm-row{display:flex;align-items:center;gap:8px;margin-top:8px;color:var(--muted)}
+.pm-row label{display:flex;align-items:center;gap:5px;cursor:pointer;color:var(--text)}
+.pm-pin{width:16px;height:16px;border-radius:50%;border:2.5px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.35),0 1px 3px rgba(0,0,0,.3)}
+.pm-pop b{font-size:13px}.pm-pop{font-size:12px;line-height:1.5}
 .to-top{position:fixed;right:16px;bottom:22px;z-index:250;width:48px;height:48px;border-radius:50%;border:none;background:var(--accent);color:#fff;font-size:15px;line-height:1;display:none;flex-direction:column;align-items:center;justify-content:center;gap:1px;box-shadow:0 4px 14px rgba(0,0,0,.25);cursor:pointer;font-family:var(--font)}
 .to-top span{font-size:9px;font-weight:700}
 .to-top.show{display:flex}
@@ -694,6 +711,7 @@ html,body{font-family:var(--font);background:var(--bg);color:var(--text);min-hei
   <!-- 탭4: 카드 결제내역 (토스 알림 자동기록) -->
   <div id="page-4" class="page" style="display:none">
     <div id="catBar"></div>
+    <button class="pm-open" onclick="openPayMap()">🗺 결제 지도</button>
     <div id="cardSummary"></div>
     <div id="cardList" style="display:flex;flex-direction:column;gap:10px"></div>
     <div id="bankList"></div>
@@ -835,6 +853,17 @@ html,body{font-family:var(--font);background:var(--bg);color:var(--text);min-hei
   </div>
 </div>
 <div class="toast" id="toast"></div>
+<!-- 결제 지도 (카드/입출금 탭 🗺 버튼) -->
+<div id="payMap" class="pm-bg" style="display:none">
+  <div class="pm-top">
+    <button class="pm-x" onclick="closePayMap()" aria-label="닫기">←</button>
+    <div class="pm-chips" id="pmChips"></div>
+    <button class="pm-tl" onclick="document.getElementById('pmFile').click()">📂 타임라인</button>
+  </div>
+  <div id="pmMap"></div>
+  <div class="pm-foot" id="pmFoot"></div>
+  <input type="file" id="pmFile" accept=".json,application/json" style="display:none" onchange="pmLoadFile(this)">
+</div>
 <button id="toTop" class="to-top" onclick="window.scrollTo({top:0,behavior:'smooth'})" aria-label="맨 위로">▲<span>맨위로</span></button>
 
 <script type="module">
@@ -2318,6 +2347,129 @@ window.alSaveRules=async function(){
   try{await saveAutologCfg();toast('분류 규칙 저장됐어요 ✓');}catch(e){toast('저장 실패: '+e.message);}
   renderAutolog();renderCards();
 };
+// ── 결제 지도: 위치가 있는 카드 결제를 지도에 (이번 달 / 연간 / 누적) + 구글 타임라인 겹쳐 보기 ──
+// 지도는 Leaflet + OpenStreetMap(무료, 키 없음). 타임라인 파일은 서버에 올리지 않고 이 폰(IndexedDB)에만 저장
+let pmMode='month',pmMap=null,pmLayer=null,pmTlLayer=null,pmTl=null,pmTlOn=true;
+try{pmTlOn=localStorage.getItem('pm_tl')!=='0';}catch(e){}
+function pmLoadLib(){
+  if(window.L&&window.L.markerClusterGroup)return Promise.resolve();
+  const css=h=>{const l=document.createElement('link');l.rel='stylesheet';l.href=h;document.head.appendChild(l);};
+  const js=src=>new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=()=>no(new Error(src));document.head.appendChild(s);});
+  css('https://unpkg.com/leaflet@1.9.4/dist/leaflet.css');
+  css('https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css');
+  css('https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css');
+  return js('https://unpkg.com/leaflet@1.9.4/dist/leaflet.js').then(()=>js('https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js'));
+}
+// 기간: 이번 달·연간은 화면 위 년·월을 따름
+function pmInPeriod(ms){
+  const d=new Date(ms);
+  if(pmMode==='month')return d.getFullYear()===curY&&d.getMonth()===curM;
+  if(pmMode==='year')return d.getFullYear()===curY;
+  return true;
+}
+const pmLabel=()=>pmMode==='month'?`${curY}년 ${curM+1}월`:pmMode==='year'?`${curY}년`:'누적';
+const pmTime=ms=>{const d=new Date(ms);return `${d.getMonth()+1}/${d.getDate()} ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;};
+window.openPayMap=async function(){
+  document.getElementById('payMap').style.display='flex';
+  document.body.style.overflow='hidden';
+  try{await pmLoadLib();}catch(e){document.getElementById('pmFoot').innerHTML='지도를 불러오지 못했어요. 인터넷 연결을 확인해 주세요.';return;}
+  if(!pmMap){
+    pmMap=L.map('pmMap',{zoomControl:true}).setView([36.4,127.8],7);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap'}).addTo(pmMap);
+  }
+  if(pmTl===null)pmTl=await pmTlGet();
+  setTimeout(()=>{pmMap.invalidateSize();drawPayMap(true);},50);
+};
+window.closePayMap=function(){document.getElementById('payMap').style.display='none';document.body.style.overflow='';};
+window.setPmMode=function(m){pmMode=m;drawPayMap(true);};
+window.togglePmTl=function(on){pmTlOn=on;try{localStorage.setItem('pm_tl',on?'1':'0');}catch(e){}drawPayMap(false);};
+function drawPayMap(fit){
+  if(!pmMap)return;
+  document.getElementById('pmChips').innerHTML=[['month','이번 달'],['year','연간'],['all','누적']]
+    .map(([m,l])=>`<button class="pm-chip${pmMode===m?' on':''}" onclick="setPmMode('${m}')">${l}</button>`).join('');
+  if(pmLayer)pmMap.removeLayer(pmLayer);
+  if(pmTlLayer)pmMap.removeLayer(pmTlLayer);
+  pmLayer=L.markerClusterGroup({showCoverageOnHover:false,maxClusterRadius:40,spiderfyOnMaxZoom:true});
+  const list=cardTx.filter(t=>t.loc&&!t.cancel&&pmInPeriod(t.at||new Date(t.date).getTime()));
+  const bounds=[];const byCard={};
+  list.forEach(t=>{
+    const color=cc(t.card);byCard[t.card]=byCard[t.card]||{color,n:0,sum:0};byCard[t.card].n++;byCard[t.card].sum+=t.amount||0;
+    const icon=L.divIcon({className:'',html:`<div class="pm-pin" style="background:${color}"></div>`,iconSize:[16,16],iconAnchor:[8,8]});
+    const ll=[t.loc.lat,t.loc.lng];bounds.push(ll);
+    L.marker(ll,{icon}).bindPopup(`<div class="pm-pop"><b>${esc(t.merchant||'')}</b><br>${fmt(t.amount||0)} · ${esc(t.card||'')}<br>${pmTime(t.at||new Date(t.date).getTime())}${t.memo?`<br>📝 ${esc(t.memo)}`:''}</div>`).addTo(pmLayer);
+  });
+  pmMap.addLayer(pmLayer);
+  // 타임라인
+  let tlInfo='';
+  if(pmTl&&pmTlOn){
+    pmTlLayer=L.layerGroup();
+    const paths=pmTl.paths.filter(p=>pmInPeriod(p.s)),visits=pmTl.visits.filter(v=>pmInPeriod(v.s));
+    const total=paths.reduce((s,p)=>s+p.pts.length,0),step=Math.max(1,Math.ceil(total/20000));   // 점이 너무 많으면 솎아서 그림
+    paths.forEach(p=>{const pts=step>1?p.pts.filter((_,i)=>i%step===0||i===p.pts.length-1):p.pts;if(pts.length>1){L.polyline(pts,{color:'#2563eb',weight:3,opacity:.55}).addTo(pmTlLayer);pts.forEach(x=>bounds.push(x));}});
+    visits.forEach(v=>{L.circleMarker([v.lat,v.lng],{radius:5,color:'#64748b',weight:1.5,fillColor:'#cbd5e1',fillOpacity:.9})
+      .bindPopup(`<div class="pm-pop"><b>${v.type?esc(v.type):'들른 곳'}</b><br>${pmTime(v.s)} ~ ${pmTime(v.e)}</div>`).addTo(pmTlLayer);bounds.push([v.lat,v.lng]);});
+    pmTlLayer.addTo(pmMap);pmLayer.bringToFront&&pmLayer.bringToFront();
+    tlInfo=`이동 경로 ${paths.length}구간 · 들른 곳 ${visits.length}곳`;
+  }
+  if(fit&&bounds.length)pmMap.fitBounds(bounds,{padding:[30,30],maxZoom:16});
+  const sum=list.reduce((s,t)=>s+(t.amount||0),0);
+  const cards=Object.entries(byCard).sort((a,b)=>b[1].sum-a[1].sum);
+  document.getElementById('pmFoot').innerHTML=
+    `<div class="pm-sum">${pmLabel()} · 위치 있는 결제 ${list.length}건 · ${fmt(sum)}</div>`+
+    (cards.length?`<div class="pm-leg">${cards.map(([c,o])=>`<span><i style="background:${o.color}"></i>${esc(c)} ${o.n}건</span>`).join('')}</div>`
+      :`<div class="pm-leg">이 기간에는 위치가 기록된 결제가 없어요</div>`)+
+    `<div class="pm-row">`+(pmTl
+      ?`<label><input type="checkbox" ${pmTlOn?'checked':''} onchange="togglePmTl(this.checked)"> 구글 타임라인</label><span>${pmTlOn?tlInfo:''}</span>`
+      :`<span>📂 타임라인을 불러오면 이동 경로도 같이 보여요</span>`)+`</div>`+
+    (pmTl?`<div class="pm-row" style="font-size:11.5px">타임라인 파일: ${pmTl.from?pmTime(pmTl.from):'?'} ~ ${pmTl.to?pmTime(pmTl.to):'?'} 기록 · 이 폰에만 저장됨 · <a href="#" onclick="pmTlClear();return false" style="color:#dc2626">지우기</a></div>`:'');
+}
+
+// ── 구글 타임라인 파일 읽기 ──
+// 안드로이드 기기 내보내기(semanticSegments), 아이폰 내보내기(배열), 예전 Takeout(Records.json locations) 지원
+function pmPt(v){
+  if(!v)return null;
+  if(typeof v==='object'){if(v.latLng)return pmPt(v.latLng);if(v.latitudeE7!=null)return [v.latitudeE7/1e7,v.longitudeE7/1e7];return null;}
+  const m=String(v).match(/(-?\d+(?:\.\d+)?)°?\s*,\s*(-?\d+(?:\.\d+)?)/);
+  return m?[+m[1],+m[2]]:null;
+}
+function parseTimeline(j){
+  const paths=[],visits=[];
+  const segs=Array.isArray(j)?j:(j.semanticSegments||null);
+  if(segs){
+    segs.forEach(g=>{
+      const s=Date.parse(g.startTime),e=Date.parse(g.endTime||g.startTime);if(!s)return;
+      if(g.visit){const c=g.visit.topCandidate||{};const p=pmPt(c.placeLocation);if(p)visits.push({s,e,lat:p[0],lng:p[1],type:c.semanticType&&c.semanticType!=='UNKNOWN'?c.semanticType:''});}
+      if(Array.isArray(g.timelinePath)&&g.timelinePath.length){
+        const pts=g.timelinePath.map(x=>pmPt(x.point)).filter(Boolean);if(pts.length)paths.push({s,pts});
+      }else if(g.activity){const a=pmPt(g.activity.start),b=pmPt(g.activity.end);if(a&&b)paths.push({s,pts:[a,b]});}
+    });
+  }else if(Array.isArray(j.locations)){   // 예전 Takeout: 날짜별로 이어서 경로
+    const byDay={};
+    j.locations.forEach(x=>{const p=pmPt(x);const t=Date.parse(x.timestamp)||+x.timestampMs;if(!p||!t)return;const k=new Date(t).toDateString();(byDay[k]=byDay[k]||[]).push([t,p]);});
+    Object.values(byDay).forEach(a=>{a.sort((x,y)=>x[0]-y[0]);paths.push({s:a[0][0],pts:a.map(x=>x[1])});});
+  }else return null;
+  const ts=[...paths.map(p=>p.s),...visits.map(v=>v.s)].filter(Boolean);
+  return{paths,visits,from:ts.length?Math.min(...ts):0,to:ts.length?Math.max(...ts):0};
+}
+function pmDb(){return new Promise((ok,no)=>{const r=indexedDB.open('le_timeline',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error);});}
+async function pmTlGet(){try{const db=await pmDb();return await new Promise(ok=>{const q=db.transaction('kv').objectStore('kv').get('tl');q.onsuccess=()=>ok(q.result||false);q.onerror=()=>ok(false);});}catch(e){return false;}}
+async function pmTlPut(v){const db=await pmDb();await new Promise((ok,no)=>{const tx=db.transaction('kv','readwrite');v?tx.objectStore('kv').put(v,'tl'):tx.objectStore('kv').delete('tl');tx.oncomplete=ok;tx.onerror=()=>no(tx.error);});}
+window.pmLoadFile=async function(inp){
+  const f=inp.files&&inp.files[0];inp.value='';if(!f)return;
+  toast('타임라인 읽는 중…');
+  try{
+    const tl=parseTimeline(JSON.parse(await f.text()));
+    if(!tl||(!tl.paths.length&&!tl.visits.length)){toast('타임라인 파일이 아니거나 기록이 비어 있어요');return;}
+    await pmTlPut(tl);pmTl=tl;pmTlOn=true;try{localStorage.setItem('pm_tl','1');}catch(e){}
+    drawPayMap(true);toast(`타임라인 불러옴 ✓ (경로 ${tl.paths.length} · 장소 ${tl.visits.length})`);
+  }catch(e){toast('파일을 읽지 못했어요');}
+};
+window.pmTlClear=async function(){
+  if(!confirm('이 폰에 저장한 타임라인을 지울까요?\n결제 기록은 그대로예요.'))return;
+  try{await pmTlPut(null);}catch(e){}
+  pmTl=false;drawPayMap(false);toast('타임라인을 지웠어요');
+};
+
 // 인식 못한 알림을 직접 카드 결제로 기록: 카드 이름·금액·가맹점을 물어보고 카드/입출금 탭에 넣음
 window.alAddUnknown=async function(id){
   const u=alUnknown.find(x=>x.id===id);if(!u)return;
@@ -2404,8 +2556,8 @@ function renderAutolog(){
 }
 
 // ── 네비게이션 ──
-document.getElementById('prevBtn').onclick=()=>{curM--;if(curM<0){curM=11;curY--;}render();loadMonthFix();if(curPage===4)renderCards();};
-document.getElementById('nextBtn').onclick=()=>{curM++;if(curM>11){curM=0;curY++;}render();loadMonthFix();if(curPage===4)renderCards();};
+document.getElementById('prevBtn').onclick=()=>{curM--;if(curM<0){curM=11;curY--;}render();loadMonthFix();if(curPage===4)renderCards();if(pmMap&&document.getElementById('payMap').style.display!=='none')drawPayMap(true);};
+document.getElementById('nextBtn').onclick=()=>{curM++;if(curM>11){curM=0;curY++;}render();loadMonthFix();if(curPage===4)renderCards();if(pmMap&&document.getElementById('payMap').style.display!=='none')drawPayMap(true);};
 document.getElementById('addTxBtn').onclick=addTx;
 document.getElementById('inputAmount').addEventListener('keydown',e=>{if(e.key==='Enter')addTx();});
 
