@@ -162,8 +162,9 @@ async function rebuildWidget(db, uid) {
     userRef.collection('cardtx').where('date', '>=', from).where('date', '<', to).get(),
     userRef.collection('banklog').where('date', '>=', from).where('date', '<', to).get(),
   ]);
-  const card = cs.docs.map(d => d.data());
-  const bank = bs.docs.map(d => d.data());
+  // '미분류'(excl)로 지정한 내역은 위젯 합계에서 뺌
+  const card = cs.docs.map(d => d.data()).filter(t => !t.excl);
+  const bank = bs.docs.map(d => d.data()).filter(t => !t.excl);
   const total = card.reduce((s, t) => s + (t.amount || 0), 0);
   const pays = card.filter(t => !t.cancel).length, cancels = card.length - pays;
   const by = {};

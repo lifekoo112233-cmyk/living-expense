@@ -43,7 +43,7 @@ async function monthSig(uid) {
       }
       catch (e) { count.error = (count.error || 0) + 1; console.error('알림 처리 오류:', e.message); }
     }
-    const sig = await monthSig(u.id);
+    const sig = (await monthSig(u.id)) + '|' + (cfg.widgetDirty || 0);   // 앱에서 '미분류' 지정/해제하면 바로 다시 계산
     const wk = cfg.widgetKey;
     const old = wk ? await db.doc(`widget/${wk}`).get() : null;
     let rebuilt = false;
