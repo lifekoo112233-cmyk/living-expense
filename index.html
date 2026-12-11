@@ -2078,13 +2078,17 @@ window.pickCat=async function(i){
   try{await updateDoc(doc(db,'users',uid,col,id),catPatch(col,t,v,g));toast(v?`${v}(으)로 분류했어요 ✓`:'분류를 해제했어요');}catch(e){toast('분류 저장 실패');}
 };
 const csOpen=new Set(),csGFold=new Set();let csNames=[],csGs=[];
+// 항목별 통계 기간: month(위에서 고른 달) / year(그 해 1월~고른 달) / all(처음~고른 달)
+let csMode=(()=>{try{return localStorage.getItem('cs_mode')||'month'}catch(e){return 'month'}})();
+window.setCsMode=function(m){csMode=m;try{localStorage.setItem('cs_mode',m)}catch(e){}renderCatStats();};
 window.csGToggle=function(i){const g=csGs[i];if(g==null)return;if(csGFold.has(g))csGFold.delete(g);else csGFold.add(g);renderCatStats();};
 window.csToggle=function(i){const n=csNames[i];if(n==null)return;if(csOpen.has(n))csOpen.delete(n);else csOpen.add(n);renderCatStats();};
 function renderCatStats(){
   const el=document.getElementById('catStats');if(!el)return;
   const k=curMk();
-  const card=cardTx.filter(t=>!t.excl&&t.date&&t.date.slice(0,7)===k);
-  const bank=bankTx.filter(t=>!t.excl&&t.date&&t.date.slice(0,7)===k);
+  const inP=d=>{const m=d.slice(0,7);return csMode==='month'?m===k:csMode==='year'?(m.slice(0,4)===k.slice(0,4)&&m<=k):m<=k;};
+  const card=cardTx.filter(t=>!t.excl&&t.date&&inP(t.date));
+  const bank=bankTx.filter(t=>!t.excl&&t.date&&inP(t.date));
   // 대분류별로 먼저 나누고 그 안에서 분류항목별로 묶음 → 대분류가 다르면 같은 이름이어도 따로
   // 카드결제의 대분류는 '카드', 대분류를 안 정한 입출금은 '대분류 없음'
   const gOf=(src,t)=>src==='card'?'카드':(t.grp||'');
@@ -2102,8 +2106,13 @@ function renderCatStats(){
   csNames=rows.map(r=>r.key);csGs=[];
   const totSpend=rows.filter(r=>r.g!=='수입').reduce((s,r)=>s+r.spend,0);
   const totInc=rows.filter(r=>r.g==='수입').reduce((s,r)=>s+r.inn-r.out,0);
-  const maxS=Math.max(1,...rows.map(r=>r.spend)),maxI=Math.max(1,...rows.map(r=>r.inn));
-  let h=`<div class="fcard"><div class="fcard-head cd-head"><span class="cd-name">📊 ${curM+1}월 항목별 통계</span><button class="cat-sm ghost" style="padding:5px 10px;font-size:12px" onclick="openCatSheet()">항목 관리</button></div>`;
+  // 막대 길이: 대분류 안에서 가장 많이 쓴(받은) 항목이 꽉 차게. 마이너스(환불 등)는 0
+  const barV=r=>Math.max(0,r.g==='수입'?r.inn-r.out:(r.spend||r.inn));
+  const gMax={};rows.forEach(r=>{gMax[r.g]=Math.max(gMax[r.g]||0,barV(r));});
+  const pLabel=csMode==='month'?`${curM+1}월`:csMode==='year'?`${curY}년`:'전체';
+  let h=`<div class="fcard"><div class="fcard-head cd-head"><span class="cd-name">📊 ${pLabel} 항목별 통계</span><button class="cat-sm ghost" style="padding:5px 10px;font-size:12px" onclick="openCatSheet()">항목 관리</button></div>`+
+    `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 15px 4px"><span style="font-size:12px;color:var(--muted)">${csMode==='month'?`${curY}년 ${curM+1}월`:csMode==='year'?`${curY}년 1월~${curM+1}월`:`처음~${curY}년 ${curM+1}월`}</span><div class="seg">`+
+    [['all','전체'],['year','연간'],['month','월별']].map(([m,l])=>`<button class="${csMode===m?'on':''}" onclick="setCsMode('${m}')">${l}</button>`).join('')+`</div></div>`;
   if(!rows.length){
     h+=`<div class="empty" style="padding:16px 0">${cats.length?'카드·입출금 옆 <b>분류</b> 버튼으로 항목을 지정하면 여기에 모여요':'먼저 <b>항목 관리</b>에서 분류 항목을 만들어 주세요'}</div>`;
   }else{
@@ -2126,9 +2135,9 @@ function renderCatStats(){
         const items=[...card.filter(t=>hit('card',t)).map(t=>({at:t.at||0,d:t.date,name:t.merchant,kind:'💳 '+(t.card||''),amt:t.amount,cls:t.cancel?' red':''})),
           ...bank.filter(t=>hit('bank',t)).map(t=>({at:t.at||0,d:t.date,name:bankLabel(t)||t.memo||t.type,kind:'🏦 '+bankOf(t)+' '+t.type,amt:t.amount||0,cls:t.type==='입금'?' bk-in':''}))].sort((a,b)=>b.at-a.at);
         det=`<div class="cs-det">`+items.map(x=>{const dd=new Date(x.at||x.d);
-          return `<div class="cs-det-row"><span class="cs-det-d">${dd.getMonth()+1}/${dd.getDate()}</span><span class="cs-det-n">${esc(x.name||'')}<small>${esc(x.kind)}</small></span><span class="cs-det-a${x.cls}">${fmt(x.amt)}</span></div>`;}).join('')+`</div>`;
+          return `<div class="cs-det-row"><span class="cs-det-d">${csMode==='month'?'':`${String(dd.getFullYear()).slice(2)}.`}${dd.getMonth()+1}/${dd.getDate()}</span><span class="cs-det-n">${esc(x.name||'')}<small>${esc(x.kind)}</small></span><span class="cs-det-a${x.cls}">${fmt(x.amt)}</span></div>`;}).join('')+`</div>`;
       }
-      return head+`<div class="cs-row cs-tap${op?' open':''}" onclick="csToggle(${ri})"><span class="cs-name"><span style="color:${GRP_COLOR[r.g]||'#9ca3af'}">${op?'▾':'▸'}</span> ${esc(r.n)}</span><span class="cs-val">${main}</span><div class="cs-bar"><div style="width:${(r.spend?r.spend/maxS:r.inn/maxI)*100}%;background:${GRP_COLOR[r.g]||'#9ca3af'}"></div></div><span class="cs-sub">${r.cnt}건 · ${parts.join(' · ')}${pct}</span></div>`+det;
+      return head+`<div class="cs-row cs-tap${op?' open':''}" onclick="csToggle(${ri})"><span class="cs-name"><span style="color:${GRP_COLOR[r.g]||'#9ca3af'}">${op?'▾':'▸'}</span> ${esc(r.n)}</span><span class="cs-val">${main}</span><div class="cs-bar"><div style="width:${gMax[r.g]?barV(r)/gMax[r.g]*100:0}%;background:${GRP_COLOR[r.g]||'#9ca3af'}"></div></div><span class="cs-sub">${r.cnt}건 · ${parts.join(' · ')}${pct}</span></div>`+det;
     }).join('');
     h+=`<div class="cs-row" style="border-top:1px solid var(--border)"><span class="cs-name">분류된 수입 합계</span><span class="cs-val" style="color:${GRP_COLOR['수입']}">${fmt(totInc)}</span>${un.cnt?`<span class="cs-sub">미분류 ${un.cnt}건 (카드 ${fmt(un.card)} · 출금 ${fmt(un.out)} · 입금 ${fmt(un.inn)})</span>`:''}</div>`;
   }
