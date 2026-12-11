@@ -222,6 +222,12 @@ html,body{font-family:var(--font);background:var(--bg);color:var(--text);min-hei
 .stat-val.down{color:var(--accent)}
 .stat-sub{font-size:12px;color:var(--muted);font-weight:500;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .top-row{display:flex;align-items:center;gap:10px;padding:2px 0}
+.excl-box{background:#f8fafc;border-style:dashed}
+.excl-month{padding:9px 0;border-top:1px solid var(--border)}
+.chart-title+.excl-month{border-top:none}
+.excl-month.on .top-name{color:var(--accent)}
+.excl-line{display:flex;justify-content:space-between;gap:8px;font-size:12px;color:var(--muted);padding:2px 0 0 2px}
+.excl-total{display:flex;justify-content:space-between;font-size:13px;color:var(--muted);border-top:1px dashed var(--border);margin-top:6px;padding-top:9px}
 .top-rank{width:22px;height:22px;border-radius:50%;background:var(--accent-light);color:var(--accent);font-size:12px;font-weight:900;display:flex;align-items:center;justify-content:center;flex-shrink:0}
 .top-info{flex:1;min-width:0}
 .top-name{font-size:14px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -1416,8 +1422,35 @@ async function renderReport(resetScroll=true){
     `<div class="cat-box"><div class="chart-title">많이 쓴 항목 TOP 5 (누적)</div>`+
     (top5.length?top5.map((o,i)=>
       `<div class="top-row"><span class="top-rank">${i+1}</span><div class="top-info"><div class="top-name">${esc(o.name)}</div><div class="top-sub">${o.ms.size}개월 · ${o.cnt}건</div></div><span class="top-amt">${fmtAmt(o.amt)}</span></div>`).join(''):'<div class="empty">데이터가 없어요</div>')+
-    `</div>`;
+    `</div>`+
+    `<div class="cat-box excl-box" id="exclBox"></div>`;
   renderGrp();
+  renderExclBox();
+}
+
+// ── 합계 제외(미분류) 참고 칸: 총지출·그래프에는 더하지 않고 실제 금액만 보여줌 ──
+function renderExclBox(){
+  const box=document.getElementById('exclBox');if(!box)return;
+  const upTo=rptKey||'9999-99';
+  const rows=[...bankTx.filter(t=>t.excl&&t.date).map(t=>({k:t.date.slice(0,7),kind:t.type,name:bankLabel(t)||`${bankOf(t)} ${t.type}`,amt:t.amount||0})),
+              ...cardTx.filter(t=>t.excl&&t.date).map(t=>({k:t.date.slice(0,7),kind:'카드',name:`${t.card||'카드'} · ${t.merchant||''}`,amt:t.amount||0}))]
+    .filter(r=>r.k<=upTo);
+  let h=`<div class="chart-title">📎 합계 제외 (미분류) <span class="chart-hint">참고용 · 총지출에 안 더해져요</span></div>`;
+  if(!rows.length){box.innerHTML=h+`<div class="empty" style="padding:10px 0">미분류로 지정한 내역이 없어요</div>`;return;}
+  const byM={};rows.forEach(r=>{(byM[r.k]||(byM[r.k]=[])).push(r);});
+  const months=Object.keys(byM).sort().reverse().slice(0,12);
+  const sumOut=a=>a.filter(r=>r.kind!=='입금').reduce((s,r)=>s+r.amt,0);
+  const yr=(rptKey||months[0]).slice(0,4);
+  const yTot=rows.filter(r=>r.k.startsWith(yr)&&r.kind!=='입금').reduce((s,r)=>s+r.amt,0);
+  h+=months.map(k=>{
+    const a=byM[k];const byN={};
+    a.forEach(r=>{const key=r.kind+'|'+r.name;const o=byN[key]||(byN[key]={name:r.name,kind:r.kind,amt:0,cnt:0});o.amt+=r.amt;o.cnt++;});
+    const lines=Object.values(byN).sort((x,y)=>y.amt-x.amt).map(o=>
+      `<div class="excl-line"><span>${esc(o.name)} <span class="top-sub" style="display:inline">${o.cnt}건</span></span><span class="${o.kind==='입금'?'bk-in':''}">${o.kind==='입금'?'+':''}${fmtAmt(o.amt)}</span></div>`).join('');
+    return `<div class="excl-month${k===rptKey?' on':''}"><div class="top-row"><div class="top-info"><div class="top-name">${ymLabel(k)}</div></div><span class="top-amt">${fmtAmt(sumOut(a))}</span></div>${lines}</div>`;
+  }).join('');
+  h+=`<div class="excl-total"><span>${yr}년 합계 제외 출금</span><b>${fmtAmt(yTot)}</b></div>`;
+  box.innerHTML=h;
 }
 
 // ── 분야별 지출 (전체 / 월별) ──
