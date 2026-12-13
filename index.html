@@ -2124,7 +2124,7 @@ function renderCatStats(){
         const gs=rows.filter(x=>x.g===r.g);
         const gt=r.g==='수입'?gs.reduce((s,x)=>s+x.inn-x.out,0):gs.reduce((s,x)=>s+x.spend,0);
         if(!csGs.includes(r.g))csGs.push(r.g);
-        head=`<div class="cs-ghead" onclick="csGToggle(${csGs.indexOf(r.g)})" style="cursor:pointer;${r.g?`color:${GRP_COLOR[r.g]};background:${GRP_COLOR[r.g]}14`:''}"><span>${csGFold.has(r.g)?'▸':'▾'} ${r.g?esc(r.g):'⚠ 대분류 없음'}</span><b>${fmt(gt)}</b></div>`;}
+        head=`<div class="cs-ghead" onclick="csGToggle(${csGs.indexOf(r.g)})" style="cursor:pointer;${r.g?`color:${GRP_COLOR[r.g]};background:${GRP_COLOR[r.g]}14`:''}"><span>${csGFold.has(r.g)?'▸':'▾'} ${r.g?esc(gl(r.g)):'⚠ 대분류 없음'}</span><b>${fmt(gt)}</b></div>`;}
       if(csGFold.has(r.g))return head;
       const parts=[];if(r.card)parts.push(`카드 ${fmt(r.card)}`);if(r.out)parts.push(`출금 ${fmt(r.out)}`);if(r.inn)parts.push(`입금 ${fmt(r.inn)}`);
       const main=r.g==='수입'?`<span style="color:${GRP_COLOR['수입']}">+${fmt(r.inn-r.out)}</span>`:r.spend?fmt(r.spend):`<span class="bk-in">+${fmt(r.inn)}</span>`;
