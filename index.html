@@ -1943,7 +1943,7 @@ window.setSheetGrp=async function(i){
   if(!catTarget)return;const {col,id}=catTarget;
   const t=(col==='cardtx'?cardTx:bankTx).find(x=>x.id===id);
   if(!t||!t.cat||!isOut(col,t)||(t.grp||'')===sheetGrp)return;
-  try{await updateDoc(doc(db,'users',uid,col,id),{grp:sheetGrp});toast(sheetGrp?`대분류 ${sheetGrp}(으)로 바꿨어요 ✓`:'대분류를 해제했어요');}catch(e){toast('대분류 저장 실패');}
+  try{await updateDoc(doc(db,'users',uid,col,id),{grp:sheetGrp});toast(sheetGrp?`대분류 ${gl(sheetGrp)}(으)로 바꿨어요 ✓`:'대분류를 해제했어요');}catch(e){toast('대분류 저장 실패');}
 };
 // 맨 위 분류항목 바: 항목을 골라두면 아래 분류 버튼 한 번으로 그 항목에 넣기
 function renderCatBar(){
@@ -1951,7 +1951,7 @@ function renderCatBar(){
   if(brushCat&&!cats.includes(brushCat))brushCat='';
   let h=`<div class="fcard catbar"><div class="catbar-top"><span class="catbar-t" onclick="catBarToggle()" style="cursor:pointer">${catBarFold?'▸':'▾'} 🏷 분류항목</span><span style="display:flex;gap:6px"><button class="cat-sm ${brushClear?'':'ghost'}" style="padding:5px 10px;font-size:12px;${brushClear?'background:#dc2626':''}" onclick="setBrushClear()">분류 해제</button><button class="cat-sm ${brushExcl?'':'ghost'}" style="padding:5px 10px;font-size:12px;${brushExcl?'background:#64748b':''}" onclick="setBrushExcl()">미분류</button><button class="cat-sm ghost" style="padding:5px 10px;font-size:12px" onclick="openCatSheet()">항목 관리</button></span></div>`;
   if(catBarFold){
-    const on=brushExcl?'<b style="color:#64748b">미분류 켜짐</b>':brushClear?'<b style="color:#dc2626">분류 해제 켜짐</b>':brushCat?`${brushGrp?`<b style="color:${GRP_COLOR[brushGrp]}">${brushGrp}</b> · `:''}<b>${esc(brushCat)}</b> 선택됨`:'';
+    const on=brushExcl?'<b style="color:#64748b">미분류 켜짐</b>':brushClear?'<b style="color:#dc2626">분류 해제 켜짐</b>':brushCat?`${brushGrp?`<b style="color:${GRP_COLOR[brushGrp]}">${gl(brushGrp)}</b> · `:''}<b>${esc(brushCat)}</b> 선택됨`:'';
     el.innerHTML=h+(on?`<div class="catbar-hint" style="margin-top:0">✓ ${on}</div>`:'')+`</div>`;return;
   }
   h+=`<div class="grp-chips one"><span class="lbl">대분류<br>(카드는 자동저장)</span>${GRPS.map((g,i)=>`<button class="grp-chip${brushGrp===g?' on':''}" style="--gc:${GRP_COLOR[g]}" onclick="setBrushGrp(${i})">${gl(g)}</button>`).join('')}</div>`;
@@ -1959,7 +1959,7 @@ function renderCatBar(){
     :`<div class="cat-sheet-s" style="margin:0">항목 관리에서 분류항목을 먼저 만들어 주세요</div>`;
   if(brushExcl)h+=`<div class="catbar-hint" style="color:#475569">✓ <b>미분류</b> 켜짐 · 아래 내역의 <b>+ 미분류</b>를 누르면 그 내역이 <b>모든 합계에서 빠져요</b>(요약·위젯·리포트·통계). 회색 <b>미분류</b> 버튼을 다시 누르면 풀려서 다시 합계에 들어가요. <b>미분류</b>를 다시 누르면 꺼져요.</div>`;
   if(brushClear)h+=`<div class="catbar-hint" style="color:#dc2626">✓ <b>분류 해제</b> 켜짐 · 아래 내역의 분류 버튼을 누르면 분류(대분류 포함)가 지워져요. <b>분류 해제</b>를 다시 누르면 꺼져요.</div>`;
-  if(brushCat)h+=`<div class="catbar-hint">✓ ${brushGrp?`<b style="color:${GRP_COLOR[brushGrp]}">${brushGrp}</b> · `:''}<b>${esc(brushCat)}</b> 선택됨 · 아래 내역의 <b>+ ${esc(brushCat)}</b> 버튼을 누르면 바로 들어가요. 같은 칩을 다시 누르면 해제돼요.</div>`;
+  if(brushCat)h+=`<div class="catbar-hint">✓ ${brushGrp?`<b style="color:${GRP_COLOR[brushGrp]}">${gl(brushGrp)}</b> · `:''}<b>${esc(brushCat)}</b> 선택됨 · 아래 내역의 <b>+ ${esc(brushCat)}</b> 버튼을 누르면 바로 들어가요. 같은 칩을 다시 누르면 해제돼요.</div>`;
   el.innerHTML=h+`</div>`;
 }
 window.setBrush=function(i){const c=cats[i];brushCat=brushCat===c?'':c;if(brushCat){brushClear=false;brushExcl=false;}renderCards();};
