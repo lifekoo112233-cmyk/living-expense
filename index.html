@@ -925,6 +925,7 @@ if(!stocks.length) stocks=[
 ];
 
 // ── 유틸 ──
+const gl=g=>g==='고정지출'?'고정지출(현금)':g;   // 화면 표시용 이름(저장값은 그대로 '고정지출')
 const GRP_COLOR={'카드':'#dc2626','고정지출':'#2563eb','생활비':'#f59e0b','수입':'#16a34a'};
 const CC={'카드':'#dc2626','생활비':'#f59e0b','식비':'#2d6a22','교통':'#2563eb','쇼핑':'#db2777','문화':'#d97706','의료':'#059669','기타':'#6b7280','수입':'#2563eb','고정지출':'#2563eb'};
 const CI={'카드':'💳','식비':'🍚','교통':'🚌','쇼핑':'🛍','문화':'🎬','의료':'💊','기타':'📦','수입':'💰','고정지출':'📋'};
@@ -1340,7 +1341,7 @@ async function renderReport(resetScroll=true){
   }).join('');
   document.getElementById('chartLegend').innerHTML=
     `<div class="legend-item"><div class="legend-dot" style="background:#16a34a"></div>수입</div>`+
-    ['고정지출','카드','생활비'].concat(hasEtc?['기타']:[]).map(g=>`<div class="legend-item"><div class="legend-dot" style="background:${STK_C[g]}"></div>${g}</div>`).join('')+
+    ['고정지출','카드','생활비'].concat(hasEtc?['기타']:[]).map(g=>`<div class="legend-item"><div class="legend-dot" style="background:${STK_C[g]}"></div>${gl(g)}</div>`).join('')+
     (avgExp>0?`<div class="legend-item"><div class="legend-line"></div>월평균 ${fmtAmt(avgExp)}</div>`:'');
   if(resetScroll){
     const sc=document.getElementById('chartScroll');
@@ -1381,7 +1382,7 @@ async function renderReport(resetScroll=true){
     statCard('일평균 지출',fmtAmt(perDay),isNow&&expenseTotal>0?`이 속도면 월 약 ${fmtAmt(perDay*daysIn)}`:`${days}일 기준`)+
     statCard('최고 지출 항목',topItem?esc(topItem[0]):'-',
       topItem?`${fmtAmt(topItem[1].amt)} · ${Math.round(topItem[1].amt/expenseTotal*100)}%`:'')+
-    statCard('가장 많이 쓴 카테고리',topCatM?`${ci(topCatM[0])} ${esc(topCatM[0])}`:'-',
+    statCard('가장 많이 쓴 카테고리',topCatM?`${ci(topCatM[0])} ${esc(gl(topCatM[0]))}`:'-',
       topCatM?`${fmtAmt(topCatM[1])} · ${Math.round(topCatM[1]/expenseTotal*100)}%`:'')+
     `</div>`;
 
@@ -1392,7 +1393,7 @@ async function renderReport(resetScroll=true){
   if(!sc.length){bd.innerHTML='<div class="chart-title">카테고리별 분석</div><div class="empty">데이터가 없어요</div>';}
   else{
     bd.innerHTML='<div class="chart-title">카테고리별 분석</div>'+sc.map(([c,a])=>
-      `<div class="cat-row"><div class="cat-icon">${ci(c)}</div><div class="cat-info"><span class="cat-name">${esc(c)}</span><div class="cat-bar-track"><div class="cat-bar-fill" style="width:${Math.round(a/tot*100)}%;background:${cc(c)}"></div></div></div><span class="cat-pct">${Math.round(a/tot*100)}%</span><span class="cat-amt">${fmt(a)}</span></div>`).join('');
+      `<div class="cat-row"><div class="cat-icon">${ci(c)}</div><div class="cat-info"><span class="cat-name">${esc(gl(c))}</span><div class="cat-bar-track"><div class="cat-bar-fill" style="width:${Math.round(a/tot*100)}%;background:${cc(c)}"></div></div></div><span class="cat-pct">${Math.round(a/tot*100)}%</span><span class="cat-amt">${fmt(a)}</span></div>`).join('');
   }
 
   // ── 누적 기록 ──
@@ -1478,7 +1479,7 @@ function renderGrp(){
     const restAmt=rest.reduce((s,[,v])=>s+v.amt,0);
     const pc=total?Math.round(o.amt/total*100):0;
     return `<details class="grp" open><summary class="grp-hd">`+
-      `<span class="cat-icon">${ci(c)}</span><div class="cat-info"><span class="cat-name">${esc(c)}</span>`+
+      `<span class="cat-icon">${ci(c)}</span><div class="cat-info"><span class="cat-name">${esc(gl(c))}</span>`+
       `<div class="cat-bar-track"><div class="cat-bar-fill" style="width:${pc}%;background:${cc(c)}"></div></div></div>`+
       `<span class="cat-pct">${pc<1?'<1':pc}%</span><span class="cat-amt">${fmtAmt(o.amt)}</span></summary>`+
       `<div class="grp-body">`+shown.map(([n,v])=>{
@@ -1903,10 +1904,10 @@ function grpsOf(c){
 function catSections(sel,chip){
   const idx=cats.map((c,i)=>i);
   const none=idx.filter(i=>!grpsOf(cats[i]).length);
-  const sec=(label,color,list,g)=>list.length?`<div class="cat-sec-l" style="${color?`color:${color}`:''}">${label}</div><div class="cat-chips">${list.map(i=>chip(i,g)).join('')}</div>`:'';
+  const sec=(label,color,list,g)=>list.length?`<div class="cat-sec-l" style="${color?`color:${color}`:''}">${gl(label)}</div><div class="cat-chips">${list.map(i=>chip(i,g)).join('')}</div>`:'';
   if(sel){
     const mine=idx.filter(i=>grpsOf(cats[i]).includes(sel));
-    return (mine.length?`<div class="cat-chips">${mine.map(i=>chip(i,sel)).join('')}</div>`:`<div class="cat-sheet-s" style="margin:0">${sel} 소분류가 아직 없어요. 항목 관리에서 지정하거나 아래 미지정 항목을 골라 주세요</div>`)+
+    return (mine.length?`<div class="cat-chips">${mine.map(i=>chip(i,sel)).join('')}</div>`:`<div class="cat-sheet-s" style="margin:0">${gl(sel)} 소분류가 아직 없어요. 항목 관리에서 지정하거나 아래 미지정 항목을 골라 주세요</div>`)+
       sec('대분류 미지정','',none,'');
   }
   return GRPS.map(g=>sec(g,GRP_COLOR[g],idx.filter(i=>grpsOf(cats[i]).includes(g)),g)).join('')+sec('대분류 미지정','',none,'');
@@ -1953,7 +1954,7 @@ function renderCatBar(){
     const on=brushExcl?'<b style="color:#64748b">미분류 켜짐</b>':brushClear?'<b style="color:#dc2626">분류 해제 켜짐</b>':brushCat?`${brushGrp?`<b style="color:${GRP_COLOR[brushGrp]}">${brushGrp}</b> · `:''}<b>${esc(brushCat)}</b> 선택됨`:'';
     el.innerHTML=h+(on?`<div class="catbar-hint" style="margin-top:0">✓ ${on}</div>`:'')+`</div>`;return;
   }
-  h+=`<div class="grp-chips one"><span class="lbl">대분류<br>(카드는 자동저장)</span>${GRPS.map((g,i)=>`<button class="grp-chip${brushGrp===g?' on':''}" style="--gc:${GRP_COLOR[g]}" onclick="setBrushGrp(${i})">${g}</button>`).join('')}</div>`;
+  h+=`<div class="grp-chips one"><span class="lbl">대분류<br>(카드는 자동저장)</span>${GRPS.map((g,i)=>`<button class="grp-chip${brushGrp===g?' on':''}" style="--gc:${GRP_COLOR[g]}" onclick="setBrushGrp(${i})">${gl(g)}</button>`).join('')}</div>`;
   h+=cats.length?catSections(brushGrp,(i,g)=>`<button class="cat-chip${brushCat===cats[i]?' on':''}${chipStyle(g)}" onclick="setBrush(${i})">${esc(cats[i])}</button>`)
     :`<div class="cat-sheet-s" style="margin:0">항목 관리에서 분류항목을 먼저 만들어 주세요</div>`;
   if(brushExcl)h+=`<div class="catbar-hint" style="color:#475569">✓ <b>미분류</b> 켜짐 · 아래 내역의 <b>+ 미분류</b>를 누르면 그 내역이 <b>모든 합계에서 빠져요</b>(요약·위젯·리포트·통계). 회색 <b>미분류</b> 버튼을 다시 누르면 풀려서 다시 합계에 들어가요. <b>미분류</b>를 다시 누르면 꺼져요.</div>`;
@@ -2035,14 +2036,14 @@ function catSheetHtml(){
   let h=`<div class="cat-sheet-t">${title}</div><div class="cat-sheet-s">${sub}</div>`;
   if(!cats.length)h+=`<div class="cat-sheet-s" style="margin:0 0 4px">아직 항목이 없어요. 아래에 입력해서 추가하세요.</div>`;
   const sug=t&&!catEdit&&!t.cat?suggestCat(catTarget.col,t):'';
-  if(t&&!catEdit&&isOut(catTarget.col,t))h+=`<div class="grp-chips"><span class="lbl">대분류</span>${GRPS.map((g,i)=>`<button class="grp-chip${sheetGrp===g?' on':''}" style="--gc:${GRP_COLOR[g]}" onclick="setSheetGrp(${i})">${g}</button>`).join('')}</div>`;
+  if(t&&!catEdit&&isOut(catTarget.col,t))h+=`<div class="grp-chips"><span class="lbl">대분류</span>${GRPS.map((g,i)=>`<button class="grp-chip${sheetGrp===g?' on':''}" style="--gc:${GRP_COLOR[g]}" onclick="setSheetGrp(${i})">${gl(g)}</button>`).join('')}</div>`;
   if(sug)h+=`<div class="cat-sheet-s" style="margin:-6px 0 8px">지난번에 <b>${esc(sug)}</b>(으)로 분류했어요. 누르면 바로 확정돼요.</div>`;
   if(catEdit||!t){
     // 항목 관리: 소속 대분류 켜고 끄기, ▲▼ 순서, × 삭제
     if(cats.length)h+=`<div class="cat-sheet-s" style="margin:-6px 0 6px">대분류 버튼으로 소속을 정하면, 위에서 그 대분류를 눌렀을 때 그 항목만 보여요. ▲▼로 순서를 바꿔요.</div>`;
     h+=cats.map((c,i)=>{const gs=grpsOf(c);
       return `<div class="cm-row"><span class="cm-name">${esc(c)}</span>`+
-        GRPS.map((g,gi)=>`<button class="cm-g${gs.includes(g)?' on':''}" style="--gc:${GRP_COLOR[g]}" onclick="toggleCatGrp(${i},${gi})">${g==='고정지출'?'고정':g==='생활비'?'생활':g}</button>`).join('')+
+        GRPS.map((g,gi)=>`<button class="cm-g${gs.includes(g)?' on':''}" style="--gc:${GRP_COLOR[g]}" onclick="toggleCatGrp(${i},${gi})">${g==='고정지출'?'고정(현금)':g==='생활비'?'생활':g}</button>`).join('')+
         `<button class="cm-mv" onclick="moveCat(${i},-1)" ${i?'':'disabled'}>▲</button><button class="cm-mv" onclick="moveCat(${i},1)" ${i<cats.length-1?'':'disabled'}>▼</button>`+
         `<button class="fixed-del" onclick="delCat(${i})">×</button></div>`;}).join('');
   }else{
