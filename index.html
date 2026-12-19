@@ -505,6 +505,17 @@ html,body{font-family:var(--font);background:var(--bg);color:var(--text);min-hei
 .bk-type.out{color:var(--danger);background:var(--danger-light)}
 .bk-type.in{color:var(--blue);background:var(--blue-light)}
 .bk-none{font-size:12px;color:var(--muted)}
+.bk-split-add{display:inline-block;margin-top:4px;font-size:11.5px;font-weight:700;color:#7c3aed;border:1px dashed #c4b5fd;border-radius:8px;padding:2px 8px;cursor:pointer}
+.bk-splits{display:flex;flex-wrap:wrap;gap:4px;margin-top:5px}
+.bk-sp{font-size:11.5px;font-weight:700;color:#fff;border-radius:8px;padding:2px 7px;cursor:pointer}
+.bk-sp.nog{background:#f59e0b}
+.sp-row{display:flex;flex-direction:column;gap:6px;padding:10px;border:1px solid var(--border);border-radius:12px;margin-bottom:8px}
+.sp-top{display:flex;align-items:center;gap:6px}
+.sp-amt{flex:1;min-width:0;padding:8px 10px;border-radius:10px;border:1.5px solid var(--border);font-size:15px;font-weight:700;font-family:var(--font);background:var(--surface);color:var(--text)}
+.sp-sel{width:100%;padding:8px 10px;border-radius:10px;border:1.5px solid var(--border);font-size:14px;font-family:var(--font);background:var(--surface);color:var(--text)}
+.sp-grps{display:flex;gap:5px}
+.sp-grps .grp-chip{flex:1;padding:6px 2px;font-size:11.5px}
+.sp-rem{font-size:13px;font-weight:700;margin:4px 0 10px}
 .bk-raw{font-size:11px;color:var(--muted);font-weight:400;white-space:normal;line-height:1.4;margin-top:2px;word-break:break-all}
 .paid-badge{font-size:10px;font-weight:800;color:var(--accent);background:var(--accent-light);border-radius:6px;padding:2px 5px;white-space:nowrap;flex-shrink:0}
 .al-rule-kw,.al-rule-nm{flex:1;min-width:0;padding:7px 10px;font-size:14px}
@@ -731,6 +742,7 @@ html,body{font-family:var(--font);background:var(--bg);color:var(--text);min-hei
     <div class="fcard autolog-card" id="autologCard" style="display:none"></div>
     <div id="locSheetBg" class="cat-sheet-bg" style="display:none" onclick="if(event.target===this)closeLoc()"><div class="cat-sheet" id="locSheet"></div></div>
     <div id="catSheetBg" class="cat-sheet-bg" style="display:none" onclick="if(event.target===this)closeCatSheet()"><div class="cat-sheet" id="catSheet"></div></div>
+    <div id="splitSheetBg" class="cat-sheet-bg" style="display:none" onclick="if(event.target===this)closeSplit()"><div class="cat-sheet" id="splitSheet"></div></div>
   </div>
 
   <!-- 탭5: 포트폴리오 -->
@@ -1236,16 +1248,23 @@ const nameKey=n=>String(n||'').replace(/[ㆍ·•∙‧.]/g,'·').replace(/\s+/g
 // 새 기록의 항목 이름을 예전 기록에 있던 이름으로 맞춤 (예전 이름이 먼저 들어간 목록 기준)
 function canonNames(list){const m={};list.forEach(t=>{const k=t.cat+'|'+nameKey(t.name);if(!(k in m))m[k]=t.name;});return t=>m[t.cat+'|'+nameKey(t.name)]||t.name;}
 const bankAmt=(t,positiveType)=>(t.type===positiveType?1:-1)*(t.amount||0);
+// 입출금 한 건 → 분류 단위 목록. ✂ 나누기 한 기록은 나눈 줄들(splits), 아니면 기록 자체 한 줄
+function bankParts(t){
+  if(Array.isArray(t.splits)&&t.splits.length)return t.splits.map(x=>({cat:x.cat||'',grp:x.grp||'',amount:+x.amount||0}));
+  return [{cat:t.cat||'',grp:t.grp||'',amount:t.amount||0}];
+}
 function cbExpAll(){
   const a=[];
   cardTx.forEach(t=>{if(!t.excl&&t.date&&useCB(t.date.slice(0,7)))a.push({date:t.date,amount:t.amount||0,cat:'카드',name:RPT_CARD_NAME[t.card]||t.card||'카드'});});
-  bankTx.forEach(t=>{if(!t.excl&&t.cat&&t.grp&&t.grp!=='수입'&&t.date&&useCB(t.date.slice(0,7)))
-    a.push({date:t.date,amount:bankAmt(t,'출금'),cat:t.grp,name:(RPT_ITEM_ALIAS[t.grp]||{})[t.cat]||t.cat});});
+  bankTx.forEach(t=>{if(t.excl||!t.date||!useCB(t.date.slice(0,7)))return;
+    bankParts(t).forEach(x=>{if(x.cat&&x.grp&&x.grp!=='수입')
+      a.push({date:t.date,amount:bankAmt({type:t.type,amount:x.amount},'출금'),cat:x.grp,name:(RPT_ITEM_ALIAS[x.grp]||{})[x.cat]||x.cat});});});
   return a;
 }
 function cbIncList(){
   const a=[];
-  bankTx.forEach(t=>{if(!t.excl&&t.cat&&t.grp==='수입'&&t.date&&useCB(t.date.slice(0,7)))a.push({date:t.date,amount:bankAmt(t,'입금'),cat:'수입',name:t.cat});});
+  bankTx.forEach(t=>{if(t.excl||!t.date||!useCB(t.date.slice(0,7)))return;
+    bankParts(t).forEach(x=>{if(x.cat&&x.grp==='수입')a.push({date:t.date,amount:bankAmt({type:t.type,amount:x.amount},'입금'),cat:'수입',name:x.cat});});});
   return a;
 }
 function cbIncMap(){
@@ -1881,8 +1900,12 @@ function renderBankSection(){
     return `<details class="fcard cd-card"${cdOpen(key)} ontoggle="cdToggle(this,'${key}')"><summary class="fcard-head cd-head"><span class="cd-name">🏦 ${b}</span><span class="cd-cnt">${a.length}건</span><span class="bk-sum"><span class="bk-in">입금 ${fmt(inn)}</span> · <span class="bk-out">출금 ${fmt(out)}</span></span></summary>`+
       cdRows(key,a,t=>{const d=new Date(t.at||t.date);const l=bankLabel(t);
       return `<div class="cd-row bk-row"><div class="cd-date">${d.getMonth()+1}/${d.getDate()}<br><span>${pad2(d.getHours())}:${pad2(d.getMinutes())}</span></div>`+
-        `<div class="cd-mer memo-tap" onclick="editMemo('banklog','${t.id}')"><div><span class="bk-type ${t.type==='입금'?'in':'out'}">${t.type}</span> ${l?`<b>${esc(l)}</b>`:''}</div>${t.memo?`<div class="cd-memo">📝 ${esc(t.memo)}</div>`:'<div class="cd-memo add">+ 메모</div>'}<div class="bk-raw">${esc(t.raw)}</div></div>`+
-        `${catBtn('banklog',t)}<div class="cd-amt ${t.type==='입금'?'bk-in':''}">${t.amount?fmt(t.amount):'?'}</div><button class="tx-del" onclick="delBankTx('${t.id}')">×</button></div>`;})+
+        `<div class="cd-mer memo-tap" onclick="editMemo('banklog','${t.id}')"><div><span class="bk-type ${t.type==='입금'?'in':'out'}">${t.type}</span> ${l?`<b>${esc(l)}</b>`:''}</div>${t.memo?`<div class="cd-memo">📝 ${esc(t.memo)}</div>`:'<div class="cd-memo add">+ 메모</div>'}`+
+        (t.splits&&t.splits.length
+          ?`<div class="bk-splits" onclick="event.stopPropagation();openSplit('${t.id}')">${t.splits.map(x=>`<span class="bk-sp${x.grp?'':' nog'}" style="${x.grp?`background:${GRP_COLOR[x.grp]}`:''}">${esc(x.cat||'?')} ${fmt(x.amount||0)}</span>`).join('')}</div>`
+          :(!t.excl&&t.amount>0?`<span class="bk-split-add" onclick="event.stopPropagation();openSplit('${t.id}')">✂ 나누기</span>`:''))+
+        `<div class="bk-raw">${esc(t.raw)}</div></div>`+
+        `${t.splits&&t.splits.length?`<button class="cat-btn on" style="background:#7c3aed;border-color:#7c3aed" onclick="openSplit('${t.id}')">✂ ${t.splits.length}개</button>`:catBtn('banklog',t)}<div class="cd-amt ${t.type==='입금'?'bk-in':''}">${t.amount?fmt(t.amount):'?'}</div><button class="tx-del" onclick="delBankTx('${t.id}')">×</button></div>`;})+
       `</details>`;
   }).join('')+`</div>`;
 }
@@ -1896,7 +1919,7 @@ let catGrps={};
 function grpsOf(c){
   if(Array.isArray(catGrps[c]))return catGrps[c];
   const st=new Set();
-  bankTx.forEach(t=>{if(t.cat===c&&t.grp)st.add(t.grp);});
+  bankTx.forEach(t=>bankParts(t).forEach(x=>{if(x.cat===c&&x.grp)st.add(x.grp);}));
   if(cardTx.some(t=>t.cat===c))st.add('카드');
   return GRPS.filter(g=>st.has(g));
 }
@@ -2097,10 +2120,10 @@ function renderCatStats(){
   const by={};
   const add=(g,name,kind,amt)=>{const key=g+SEP+name;const o=by[key]||(by[key]={g,n:name,key,card:0,out:0,inn:0,cnt:0});o[kind]+=amt||0;o.cnt++;};
   card.forEach(t=>{if(t.cat)add(gOf('card',t),t.cat,'card',t.amount);});
-  bank.forEach(t=>{if(t.cat)add(gOf('bank',t),t.cat,t.type==='입금'?'inn':'out',t.amount);});
+  bank.forEach(t=>bankParts(t).forEach(x=>{if(x.cat)add(x.grp||'',x.cat,t.type==='입금'?'inn':'out',x.amount);}));
   const un={card:0,out:0,inn:0,cnt:0};
   card.forEach(t=>{if(!t.cat){un.card+=t.amount||0;un.cnt++;}});
-  bank.forEach(t=>{if(!t.cat){un[t.type==='입금'?'inn':'out']+=t.amount||0;un.cnt++;}});
+  bank.forEach(t=>{const nc=bankParts(t).filter(x=>!x.cat);if(nc.length){un[t.type==='입금'?'inn':'out']+=nc.reduce((s,x)=>s+x.amount,0);un.cnt++;}});
   const gOrder=[...GRPS,''];
   const rows=Object.values(by).map(o=>({...o,spend:o.card+o.out}))
     .sort((a,b)=>(gOrder.indexOf(a.g)-gOrder.indexOf(b.g))||(b.spend-a.spend)||(b.inn-a.inn));
@@ -2134,7 +2157,7 @@ function renderCatStats(){
       if(op){
         const hit=(src,t)=>t.cat===r.n&&gOf(src,t)===r.g;
         const items=[...card.filter(t=>hit('card',t)).map(t=>({at:t.at||0,d:t.date,name:t.merchant,kind:'💳 '+(t.card||''),amt:t.amount,cls:t.cancel?' red':''})),
-          ...bank.filter(t=>hit('bank',t)).map(t=>({at:t.at||0,d:t.date,name:bankLabel(t)||t.memo||t.type,kind:'🏦 '+bankOf(t)+' '+t.type,amt:t.amount||0,cls:t.type==='입금'?' bk-in':''}))].sort((a,b)=>b.at-a.at);
+          ...bank.flatMap(t=>bankParts(t).filter(x=>x.cat===r.n&&(x.grp||'')===r.g).map(x=>({at:t.at||0,d:t.date,name:(bankLabel(t)||t.memo||t.type)+(t.splits&&t.splits.length?' ✂':''),kind:'🏦 '+bankOf(t)+' '+t.type,amt:x.amount,cls:t.type==='입금'?' bk-in':''})))].sort((a,b)=>b.at-a.at);
         det=`<div class="cs-det">`+items.map(x=>{const dd=new Date(x.at||x.d);
           return `<div class="cs-det-row"><span class="cs-det-d">${csMode==='month'?'':`${String(dd.getFullYear()).slice(2)}.`}${dd.getMonth()+1}/${dd.getDate()}</span><span class="cs-det-n">${esc(x.name||'')}<small>${esc(x.kind)}</small></span><span class="cs-det-a${x.cls}">${fmt(x.amt)}</span></div>`;}).join('')+`</div>`;
       }
@@ -2536,6 +2559,74 @@ window.pmTlClear=async function(){
   if(!confirm('이 폰에 저장한 타임라인을 지울까요?\n결제 기록은 그대로예요.'))return;
   try{await pmTlPut(null);}catch(e){}
   pmTl=false;drawPayMap(false);toast('타임라인을 지웠어요');
+};
+
+// ── ✂ 입출금 나누기: 한 번에 나간(들어온) 돈을 여러 분류로. 원래 기록에 splits[{amount,grp,cat}]만 붙임 ──
+// 은행 합계·위젯은 원래 금액 그대로, 리포트·항목별 통계는 나눈 금액대로
+let spEdit=null;
+window.openSplit=function(id){
+  const t=bankTx.find(x=>x.id===id);if(!t||!t.amount)return;
+  const rows=t.splits&&t.splits.length?t.splits.map(x=>({amount:+x.amount||0,grp:x.grp||'',cat:x.cat||''}))
+    :[{amount:t.amount,grp:t.grp||'',cat:t.cat||''},{amount:0,grp:'',cat:''}];
+  spEdit={id,total:t.amount,type:t.type,had:!!(t.splits&&t.splits.length),rows};
+  drawSplit();document.getElementById('splitSheetBg').style.display='flex';
+};
+window.closeSplit=function(){document.getElementById('splitSheetBg').style.display='none';spEdit=null;};
+const spRem=()=>spEdit.total-spEdit.rows.reduce((s,r)=>s+(+r.amount||0),0);
+function drawSplit(){
+  if(!spEdit)return;
+  const t=bankTx.find(x=>x.id===spEdit.id)||{};
+  const sel=(i,r)=>{
+    const mine=r.grp?cats.filter(c=>grpsOf(c).includes(r.grp)):[];
+    const rest=cats.filter(c=>!mine.includes(c));
+    const opt=c=>`<option value="${esc(c)}"${r.cat===c?' selected':''}>${esc(c)}</option>`;
+    return `<select class="sp-sel" onchange="spSet(${i},'cat',this.value)"><option value="">소분류 고르기</option>`+
+      (mine.length?`<optgroup label="${gl(r.grp)}">${mine.map(opt).join('')}</optgroup><optgroup label="그 밖의 항목">${rest.map(opt).join('')}</optgroup>`:cats.map(opt).join(''))+`</select>`;
+  };
+  let h=`<div class="cat-sheet-t">✂ 나누기 · ${t.type||''} ${fmt(spEdit.total)}</div>`+
+    `<div class="cat-sheet-s">금액을 나눠서 줄마다 대분류·소분류를 정하세요. 리포트와 통계에 나눈 금액대로 들어가요.</div>`;
+  h+=spEdit.rows.map((r,i)=>`<div class="sp-row"><div class="sp-top"><b style="width:18px">${i+1}</b>`+
+      `<input class="sp-amt" type="text" inputmode="numeric" value="${r.amount?Number(r.amount).toLocaleString('ko-KR'):''}" placeholder="금액" oninput="spAmt(${i},this)">`+
+      `<button class="fixed-del" onclick="spDel(${i})" ${spEdit.rows.length<=2?'disabled style="opacity:.3"':''}>×</button></div>`+
+      `<div class="sp-grps">${GRPS.map((g,gi)=>`<button class="grp-chip${r.grp===g?' on':''}" style="--gc:${GRP_COLOR[g]}" onclick="spSet(${i},'grp','${g}')">${gl(g)}</button>`).join('')}</div>`+
+      sel(i,r)+`</div>`).join('');
+  const rem=spRem();
+  h+=`<button class="cat-sm ghost" style="width:100%" onclick="spAdd()">+ 줄 추가</button><div class="cat-sheet-s" style="margin:6px 0 0">마지막 줄은 남은 금액으로 자동으로 채워져요.</div>`+
+    `<div class="sp-rem" id="spRem" style="color:${rem?'#dc2626':'#16a34a'}">${rem?`남은 금액 ${fmt(rem)} (합계를 ${fmt(spEdit.total)}에 맞춰 주세요)`:'✓ 합계가 맞아요'}</div>`+
+    `<div class="cat-foot">${spEdit.had?`<button class="cat-sm ghost" style="color:#dc2626" onclick="spCancel()">나누기 취소</button>`:''}<button class="cat-sm ghost" onclick="closeSplit()">닫기</button><button class="cat-sm" onclick="spSave()">저장</button></div>`;
+  document.getElementById('splitSheet').innerHTML=h;
+}
+window.spAmt=function(i,el){
+  const v=parseInt(String(el.value).replace(/[^\d]/g,''),10)||0;spEdit.rows[i].amount=v;
+  // 마지막 줄은 남은 금액으로 자동 채움 (마지막 줄을 직접 고칠 때는 그대로)
+  const L=spEdit.rows.length-1;
+  if(i!==L){const others=spEdit.rows.reduce((s,r,j)=>j===L?s:s+(+r.amount||0),0);spEdit.rows[L].amount=Math.max(0,spEdit.total-others);
+    const inp=document.querySelectorAll('.sp-amt')[L];if(inp)inp.value=spEdit.rows[L].amount?spEdit.rows[L].amount.toLocaleString('ko-KR'):'';}
+  const r=spRem(),e=document.getElementById('spRem');
+  if(e){e.style.color=r?'#dc2626':'#16a34a';e.textContent=r?`남은 금액 ${fmt(r)} (합계를 ${fmt(spEdit.total)}에 맞춰 주세요)`:'✓ 합계가 맞아요';}
+};
+window.spSet=function(i,k,v){
+  const r=spEdit.rows[i];
+  if(k==='grp'){r.grp=r.grp===v?'':v;}
+  else{r.cat=v;if(v&&!r.grp){const g=grpsOf(v);if(g.length===1)r.grp=g[0];}}
+  drawSplit();
+};
+window.spAdd=function(){const r=spRem();spEdit.rows.push({amount:r>0?r:0,grp:'',cat:''});drawSplit();setTimeout(()=>{const a=document.querySelectorAll('.sp-amt');a[a.length-1]&&a[a.length-1].focus();},50);};
+window.spDel=function(i){if(spEdit.rows.length<=2)return;spEdit.rows.splice(i,1);drawSplit();};
+window.spSave=async function(){
+  const rows=spEdit.rows.filter(r=>+r.amount);
+  if(rows.length<2){toast('두 줄 이상으로 나눠 주세요');return;}
+  if(rows.some(r=>!r.cat||!r.grp)){toast('줄마다 대분류와 소분류를 골라 주세요');return;}
+  if(spRem()!==0){toast('나눈 금액 합계가 원래 금액과 달라요');return;}
+  const id=spEdit.id;
+  try{await updateDoc(doc(db,'users',uid,'banklog',id),{splits:rows.map(r=>({amount:+r.amount,grp:r.grp,cat:r.cat}))});closeSplit();toast('나눠서 저장했어요 ✓');}
+  catch(e){toast('저장 실패');}
+};
+window.spCancel=async function(){
+  if(!confirm('나누기를 취소하고 원래 한 건으로 되돌릴까요?'))return;
+  const id=spEdit.id;
+  try{await updateDoc(doc(db,'users',uid,'banklog',id),{splits:deleteField()});closeSplit();toast('나누기를 취소했어요');}
+  catch(e){toast('취소 실패');}
 };
 
 // 인식 못한 알림을 직접 카드 결제로 기록: 카드 이름·금액·가맹점을 물어보고 카드/입출금 탭에 넣음

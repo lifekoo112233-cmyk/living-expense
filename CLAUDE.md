@@ -20,6 +20,7 @@
 
 ### 데이터
 - Firestore `users/{uid}/…`: `cardtx`(카드 결제), `banklog`(입출금), `inbox`(받은 알림), `settings` 등
+- 입출금 ✂ 나누기: `banklog` 기록에 `splits:[{amount,grp,cat}]`를 붙임(원래 기록·은행 합계·위젯은 그대로). 리포트·항목별 통계는 `bankParts()`로 나눈 금액대로 계산
 - 포트폴리오: localStorage(`stocks_v…`) + **GitHub Gist 백업**(`portfolio.json`). Firestore로 옮기지 않기로 결정
 - 배당·보유종목: 증권사 API 스크립트(사용자 PC에서 매일 실행, 이 저장소에 없음)가 Gist `dividends.json`/`holdings.json`에 기록 → 앱이 읽음
 - localStorage: `gist_id`, `gist_token`, `div_gist_id`, `fx_rate`, `last_page`, `catbar_fold`, `pm_tl` 등
