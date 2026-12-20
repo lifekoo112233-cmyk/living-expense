@@ -505,6 +505,15 @@ html,body{font-family:var(--font);background:var(--bg);color:var(--text);min-hei
 .bk-type.out{color:var(--danger);background:var(--danger-light)}
 .bk-type.in{color:var(--blue);background:var(--blue-light)}
 .bk-none{font-size:12px;color:var(--muted)}
+.tag-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:10px;padding-top:10px;border-top:1px dashed var(--border)}
+.tag-row .lbl{font-size:11px;font-weight:700;color:#0d9488;margin-right:2px}
+.tag-chip{font-size:12px;font-weight:700;padding:5px 10px;border-radius:16px;border:1.5px solid #5eead4;background:transparent;color:#0f766e;cursor:pointer;font-family:var(--font)}
+.tag-chip.on{background:#0d9488;border-color:#0d9488;color:#fff}
+.tag-chip.add{border-style:dashed;color:var(--muted);border-color:var(--border)}
+.tag-ls{display:flex;flex-wrap:wrap;gap:4px;margin-top:3px}
+.tag-ls span{font-size:11px;font-weight:700;color:#0f766e;background:rgba(13,148,136,.1);border-radius:6px;padding:1px 6px}
+.cat-btn.tag-go{border:1.5px dashed #0d9488;color:#0d9488;background:transparent}
+.cat-btn.tag-on{background:#0d9488;border-color:#0d9488;color:#fff}
 .bk-sp-mode{margin-left:6px;font-size:11.5px;font-weight:700;color:#7c3aed;background:transparent;border:1.5px solid #c4b5fd;border-radius:9px;padding:3px 8px;cursor:pointer;font-family:var(--font);flex:none}
 .bk-sp-mode.on{background:#7c3aed;border-color:#7c3aed;color:#fff}
 .cat-btn.sp-go{background:#7c3aed;border-color:#7c3aed;color:#fff}
@@ -743,6 +752,7 @@ html,body{font-family:var(--font);background:var(--bg);color:var(--text);min-hei
     <div id="cardList" style="display:flex;flex-direction:column;gap:10px"></div>
     <div id="bankList"></div>
     <div id="catStats"></div>
+    <div id="tagStats"></div>
     <button class="autolog-toggle" onclick="addManualCard()">✍️ 카드 결제 직접 입력</button>
     <button class="autolog-toggle" id="autologToggle" onclick="toggleAutolog()">⚡ 결제알림 자동기록 설정</button>
     <div class="fcard autolog-card" id="autologCard" style="display:none"></div>
@@ -898,7 +908,7 @@ html,body{font-family:var(--font);background:var(--bg);color:var(--text);min-hei
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js';
 import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged }
   from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js';
-import { getFirestore, collection, doc, addDoc, getDocs, deleteDoc, setDoc, getDoc, orderBy, query, onSnapshot, updateDoc, deleteField }
+import { getFirestore, collection, doc, addDoc, getDocs, deleteDoc, setDoc, getDoc, orderBy, query, onSnapshot, updateDoc, deleteField, arrayUnion, arrayRemove }
   from 'https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js';
 
 const FB={apiKey:"AIzaSyAts3wNH4Dugw3aCIhfx2l7alElJ8JXFr0",authDomain:"living-expense.firebaseapp.com",projectId:"living-expense",storageBucket:"living-expense.firebasestorage.app",messagingSenderId:"622791791543",appId:"1:622791791543:web:b53d47bfca6043cf6b4e32"};
@@ -1906,8 +1916,8 @@ function renderBankSection(){
     return `<details class="fcard cd-card"${cdOpen(key)} ontoggle="cdToggle(this,'${key}')"><summary class="fcard-head cd-head"><span class="cd-name">🏦 ${b}</span><button class="bk-sp-mode${spMode?' on':''}" onclick="toggleSpMode(event)">✂ 나누기${spMode?' 켜짐':''}</button><span class="cd-cnt">${a.length}건</span><span class="bk-sum"><span class="bk-in">입금 ${fmt(inn)}</span> · <span class="bk-out">출금 ${fmt(out)}</span></span></summary>`+
       cdRows(key,a,t=>{const d=new Date(t.at||t.date);const l=bankLabel(t);
       return `<div class="cd-row bk-row"><div class="cd-date">${d.getMonth()+1}/${d.getDate()}<br><span>${pad2(d.getHours())}:${pad2(d.getMinutes())}</span></div>`+
-        `<div class="cd-mer memo-tap" onclick="editMemo('banklog','${t.id}')"><div><span class="bk-type ${t.type==='입금'?'in':'out'}">${t.type}</span> ${l?`<b>${esc(l)}</b>`:''}</div>${t.memo?`<div class="cd-memo">📝 ${esc(t.memo)}</div>`:'<div class="cd-memo add">+ 메모</div>'}<div class="bk-raw">${esc(t.raw)}</div></div>`+
-        `${spMode&&!t.excl&&t.amount>0?`<button class="cat-btn sp-go" onclick="openSplit('${t.id}')">✂ ${t.splits&&t.splits.length?'고치기':'나누기'}</button>`
+        `<div class="cd-mer memo-tap" onclick="editMemo('banklog','${t.id}')"><div><span class="bk-type ${t.type==='입금'?'in':'out'}">${t.type}</span> ${l?`<b>${esc(l)}</b>`:''}</div>${t.memo?`<div class="cd-memo">📝 ${esc(t.memo)}</div>`:'<div class="cd-memo add">+ 메모</div>'}${tagLs(t)}<div class="bk-raw">${esc(t.raw)}</div></div>`+
+        `${brushTag?catBtn('banklog',t):spMode&&!t.excl&&t.amount>0?`<button class="cat-btn sp-go" onclick="openSplit('${t.id}')">✂ ${t.splits&&t.splits.length?'고치기':'나누기'}</button>`
           :t.splits&&t.splits.length?`<button class="cat-btn on" style="background:#7c3aed;border-color:#7c3aed" onclick="openSplit('${t.id}')">✂ ${t.splits.length}개</button>`:catBtn('banklog',t)}`+
         `<div class="cd-amt ${t.type==='입금'?'bk-in':''}${t.splits&&t.splits.length?' sp':''}">${t.amount?fmt(t.amount):'?'}`+
           (t.splits&&t.splits.length?t.splits.map(x=>`<span class="bk-sp-l" style="color:${GRP_COLOR[x.grp]||'#f59e0b'}" onclick="openSplit('${t.id}')"><i style="background:${GRP_COLOR[x.grp]||'#f59e0b'}"></i>${esc(x.cat||'?')} ${fmt(x.amount||0)}</span>`).join(''):'')+`</div><button class="tx-del" onclick="delBankTx('${t.id}')">×</button></div>`;})+
@@ -1917,6 +1927,7 @@ function renderBankSection(){
 
 // ===== 카드/입출금 내 분류 (사용자 정의 항목, 세부내역과 별개) =====
 let cats=[],catTarget=null,catEdit=false,brushCat='',brushExcl=false;
+let tagList=[],brushTag='';   // 🏷 별도 분류(여행 등 따로 모아 보기): 이름 목록, 지금 붙이는 중인 이름
 let catBarFold=false;try{catBarFold=localStorage.getItem('catbar_fold')==='1';}catch(e){}
 window.catBarToggle=function(){catBarFold=!catBarFold;try{localStorage.setItem('catbar_fold',catBarFold?'1':'0');}catch(e){}renderCatBar();};
 // 소분류가 속한 대분류. 항목 관리에서 직접 정한 게 있으면 그것, 없으면 지금까지 분류한 기록으로 추정
@@ -1944,7 +1955,7 @@ const chipStyle=g=>g?` gc" style="--cc:${GRP_COLOR[g]}`:'';
 // 대분류(리포트 카테고리): 입출금 기록에 지정. 카드결제는 리포트에서 자동으로 '카드'
 const GRPS=['카드','고정지출','생활비','수입'];
 let brushGrp='',sheetGrp='',brushClear=false;
-window.setBrushClear=function(){brushClear=!brushClear;if(brushClear){brushCat='';brushGrp='';brushExcl=false;}renderCards();};
+window.setBrushClear=function(){brushClear=!brushClear;if(brushClear){brushCat='';brushGrp='';brushExcl=false;brushTag='';}renderCards();};
 const isOut=(col,t)=>col==='banklog'&&!!t;   // 입출금 기록(입금·출금 모두)은 대분류 지정
 // 같은 분류항목에 지난번 붙였던 대분류
 function lastGrp(cat){
@@ -1963,7 +1974,7 @@ async function setExcl(col,t,on){
   await updateDoc(doc(db,'users',uid,col,t.id),patch);
   try{await setDoc(doc(db,'users',uid,'settings','autolog'),{widgetDirty:Date.now()},{merge:true});}catch(e){}
 }
-window.setBrushExcl=function(){brushExcl=!brushExcl;if(brushExcl){brushCat='';brushGrp='';brushClear=false;}renderCards();};
+window.setBrushExcl=function(){brushExcl=!brushExcl;if(brushExcl){brushCat='';brushGrp='';brushClear=false;brushTag='';}renderCards();};
 window.setBrushGrp=function(i){const g=GRPS[i];brushGrp=brushGrp===g?'':g;if(brushGrp){brushClear=false;brushExcl=false;}renderCards();};
 // 분류 창의 대분류: 다시 누르면 해제. 이미 소분류가 있는 내역이면 바로 저장
 window.setSheetGrp=async function(i){
@@ -1979,7 +1990,7 @@ function renderCatBar(){
   if(brushCat&&!cats.includes(brushCat))brushCat='';
   let h=`<div class="fcard catbar"><div class="catbar-top"><span class="catbar-t" onclick="catBarToggle()" style="cursor:pointer">${catBarFold?'▸':'▾'} 🏷 분류항목</span><span style="display:flex;gap:6px"><button class="cat-sm ${brushClear?'':'ghost'}" style="padding:5px 10px;font-size:12px;${brushClear?'background:#dc2626':''}" onclick="setBrushClear()">분류 해제</button><button class="cat-sm ${brushExcl?'':'ghost'}" style="padding:5px 10px;font-size:12px;${brushExcl?'background:#64748b':''}" onclick="setBrushExcl()">미분류</button><button class="cat-sm ghost" style="padding:5px 10px;font-size:12px" onclick="openCatSheet()">항목 관리</button></span></div>`;
   if(catBarFold){
-    const on=brushExcl?'<b style="color:#64748b">미분류 켜짐</b>':brushClear?'<b style="color:#dc2626">분류 해제 켜짐</b>':brushCat?`${brushGrp?`<b style="color:${GRP_COLOR[brushGrp]}">${gl(brushGrp)}</b> · `:''}<b>${esc(brushCat)}</b> 선택됨`:'';
+    const on=brushTag?`<b style="color:#0d9488">🏷 ${esc(brushTag)} 붙이는 중</b>`:brushExcl?'<b style="color:#64748b">미분류 켜짐</b>':brushClear?'<b style="color:#dc2626">분류 해제 켜짐</b>':brushCat?`${brushGrp?`<b style="color:${GRP_COLOR[brushGrp]}">${gl(brushGrp)}</b> · `:''}<b>${esc(brushCat)}</b> 선택됨`:'';
     el.innerHTML=h+(on?`<div class="catbar-hint" style="margin-top:0">✓ ${on}</div>`:'')+`</div>`;return;
   }
   h+=`<div class="grp-chips one"><span class="lbl">대분류<br>(카드는 자동저장)</span>${GRPS.map((g,i)=>`<button class="grp-chip${brushGrp===g?' on':''}" style="--gc:${GRP_COLOR[g]}" onclick="setBrushGrp(${i})">${gl(g)}</button>`).join('')}</div>`;
@@ -1987,12 +1998,19 @@ function renderCatBar(){
     :`<div class="cat-sheet-s" style="margin:0">항목 관리에서 분류항목을 먼저 만들어 주세요</div>`;
   if(brushExcl)h+=`<div class="catbar-hint" style="color:#475569">✓ <b>미분류</b> 켜짐 · 아래 내역의 <b>+ 미분류</b>를 누르면 그 내역이 <b>모든 합계에서 빠져요</b>(요약·위젯·리포트·통계). 회색 <b>미분류</b> 버튼을 다시 누르면 풀려서 다시 합계에 들어가요. <b>미분류</b>를 다시 누르면 꺼져요.</div>`;
   if(brushClear)h+=`<div class="catbar-hint" style="color:#dc2626">✓ <b>분류 해제</b> 켜짐 · 아래 내역의 분류 버튼을 누르면 분류(대분류 포함)가 지워져요. <b>분류 해제</b>를 다시 누르면 꺼져요.</div>`;
+  h+=`<div class="tag-row"><span class="lbl">🏷 별도 분류</span>${tagList.map((g,i)=>`<button class="tag-chip${brushTag===g?' on':''}" onclick="setBrushTag(${i})">${esc(g)}</button>`).join('')}<button class="tag-chip add" onclick="addTag()">+ 추가</button></div>`;
+  if(brushTag)h+=`<div class="catbar-hint" style="color:#0f766e">✓ 🏷 <b>${esc(brushTag)}</b> 붙이는 중 · 아래 내역의 <b>+ 🏷</b> 버튼을 누르면 붙고, 다시 누르면 떼어져요. 원래 분류는 그대로예요. 칩을 다시 누르면 꺼져요.</div>`;
   if(brushCat)h+=`<div class="catbar-hint">✓ ${brushGrp?`<b style="color:${GRP_COLOR[brushGrp]}">${gl(brushGrp)}</b> · `:''}<b>${esc(brushCat)}</b> 선택됨 · 아래 내역의 <b>+ ${esc(brushCat)}</b> 버튼을 누르면 바로 들어가요. 같은 칩을 다시 누르면 해제돼요.</div>`;
   el.innerHTML=h+`</div>`;
 }
 window.setBrush=function(i){const c=cats[i];brushCat=brushCat===c?'':c;if(brushCat){brushClear=false;brushExcl=false;}renderCards();};
 window.catTap=async function(col,id){
   const t=(col==='cardtx'?cardTx:bankTx).find(x=>x.id===id);if(!t)return;
+  if(brushTag){
+    const has=(t.tags||[]).includes(brushTag);
+    try{await updateDoc(doc(db,'users',uid,col,id),{tags:has?arrayRemove(brushTag):arrayUnion(brushTag)});toast(has?`🏷 ${brushTag} 뗐어요`:`🏷 ${brushTag} 붙였어요 ✓`);}catch(e){toast('저장 실패');}
+    return;
+  }
   if(brushExcl){
     try{await setExcl(col,t,!t.excl);toast(t.excl?'미분류를 풀었어요 · 합계에 다시 들어가요':'미분류로 지정 · 합계에서 뺐어요');}catch(e){toast('저장 실패');}
     return;
@@ -2012,10 +2030,10 @@ window.catTap=async function(col,id){
   try{await updateDoc(doc(db,'users',uid,col,id),catPatch(col,t,v,brushGrp));toast(v?`${v}(으)로 분류했어요 ✓`:'분류를 해제했어요');}catch(e){toast('분류 저장 실패');}
 };
 async function loadCats(){
-  try{const s=await getDoc(doc(db,'users',uid,'settings','cardcats'));cats=s.exists()&&Array.isArray(s.data().list)?s.data().list:[];catGrps=s.exists()&&s.data().grps||{};}catch(e){cats=[];catGrps={};}
+  try{const s=await getDoc(doc(db,'users',uid,'settings','cardcats'));cats=s.exists()&&Array.isArray(s.data().list)?s.data().list:[];catGrps=s.exists()&&s.data().grps||{};tagList=s.exists()&&Array.isArray(s.data().tags)?s.data().tags:[];}catch(e){cats=[];catGrps={};tagList=[];}
   if(curPage===4)renderCards();
 }
-async function saveCats(){try{await setDoc(doc(db,'users',uid,'settings','cardcats'),{list:cats,grps:catGrps});}catch(e){toast('항목 저장 실패');}}
+async function saveCats(){try{await setDoc(doc(db,'users',uid,'settings','cardcats'),{list:cats,grps:catGrps,tags:tagList});}catch(e){toast('항목 저장 실패');}}
 window.toggleCatGrp=async function(i,gi){
   const c=cats[i],g=GRPS[gi];if(!c)return;
   const cur=grpsOf(c).slice();const k=cur.indexOf(g);if(k>=0)cur.splice(k,1);else cur.push(g);
@@ -2031,6 +2049,7 @@ function catBtn(col,t){
   const out=isOut(col,t),ng=out&&t.cat&&!t.grp;
   const g=col==='cardtx'?'카드':t.grp;                 // 대분류는 글자 대신 버튼 색으로
   const gc=GRP_COLOR[g]||'';
+  if(brushTag){const has=(t.tags||[]).includes(brushTag);return `<button class="cat-btn ${has?'tag-on':'tag-go'}" onclick="catTap('${col}','${t.id}')">${has?'🏷 떼기':'+ 🏷'}</button>`;}
   if(t.excl)return `<button class="cat-btn excl" onclick="catTap('${col}','${t.id}')" title="합계에서 빠진 내역">미분류</button>`;
   if(brushExcl)return `<button class="cat-btn excl-add" onclick="catTap('${col}','${t.id}')">+ 미분류</button>`;
   const lab=t.cat?esc(t.cat)+(ng?' ⚠':''):(brushCat?'+ '+esc(brushCat):'분류');
@@ -2199,6 +2218,7 @@ function renderCards(){
   renderCatBar();
   renderBankSection();
   renderCatStats();
+  renderTagStats();
   const k=curMk();
   const list=cardTx.filter(t=>t.date&&t.date.slice(0,7)===k);
   const inc=list.filter(t=>!t.excl);                 // '미분류'로 지정한 내역은 합계에서 뺌
@@ -2226,7 +2246,7 @@ function renderCards(){
     return `<details class="fcard cd-card"${cdOpen(key)} ontoggle="cdToggle(this,'${key.replace(/'/g,"\\'")}')"><summary class="fcard-head cd-head"><span class="cd-name">💳 ${esc(c)}</span><span class="cd-cnt">${a.length}건</span><span class="fcard-total">${fmt(sum)}</span></summary>`+
       cdRows(key,a,t=>{const d=new Date(t.at||t.date);
         return `<div class="cd-row${t.cancel?' cancel':''}"><div class="cd-date">${d.getMonth()+1}/${d.getDate()}<br><span>${pad2(d.getHours())}:${pad2(d.getMinutes())}</span></div>`+
-        `<div class="cd-mer memo-tap" onclick="editMemo('cardtx','${t.id}')">${esc(t.merchant)}${t.plan&&t.plan!=='일시불'?` <span class="cd-plan">${esc(t.plan)}</span>`:''}${t.cancel?' <span class="cd-plan red">취소</span>':''}${t.loc?` <span class="cd-loc" onclick="event.stopPropagation();openLoc('${t.id}')" title="결제 위치">📍</span>`:''}${t.memo?`<div class="cd-memo">📝 ${esc(t.memo)}</div>`:'<div class="cd-memo add">+ 메모</div>'}</div>`+
+        `<div class="cd-mer memo-tap" onclick="editMemo('cardtx','${t.id}')">${esc(t.merchant)}${t.plan&&t.plan!=='일시불'?` <span class="cd-plan">${esc(t.plan)}</span>`:''}${t.cancel?' <span class="cd-plan red">취소</span>':''}${t.loc?` <span class="cd-loc" onclick="event.stopPropagation();openLoc('${t.id}')" title="결제 위치">📍</span>`:''}${t.memo?`<div class="cd-memo">📝 ${esc(t.memo)}</div>`:'<div class="cd-memo add">+ 메모</div>'}${tagLs(t)}</div>`+
         `${catBtn('cardtx',t)}<div class="cd-amt">${fmt(t.amount)}</div><button class="tx-del" onclick="delCardTx('${t.id}')">×</button></div>`;})+
       `</details>`;
   }).join('');
@@ -2566,12 +2586,59 @@ window.pmTlClear=async function(){
   pmTl=false;drawPayMap(false);toast('타임라인을 지웠어요');
 };
 
+// ── 🏷 별도 분류: 원래 분류와 상관없이 여행·행사 등으로 따로 모아 보기 (기록의 tags 배열) ──
+// 합계 = 카드결제 + 출금 − 입금(환급 등). 미분류(합계 제외) 기록은 빼고 계산. 리포트·통계·위젯과는 무관
+const tagLs=t=>t.tags&&t.tags.length?`<div class="tag-ls">${t.tags.map(g=>`<span>🏷 ${esc(g)}</span>`).join('')}</div>`:'';
+const tagOpen=new Set();
+window.setBrushTag=function(i){const g=tagList[i];brushTag=brushTag===g?'':g;if(brushTag){brushCat='';brushGrp='';brushClear=false;brushExcl=false;spMode=false;}renderCards();};
+window.addTag=async function(){
+  const v=(prompt('별도 분류 이름 (예: 양평 여행)')||'').trim();if(!v)return;
+  if(tagList.includes(v)){toast('이미 있는 이름이에요');return;}
+  tagList.push(v);await saveCats();brushTag=v;brushCat='';brushClear=false;brushExcl=false;spMode=false;renderCards();
+  toast(`🏷 ${v} 만들었어요 · 아래 내역의 + 🏷 를 누르세요`);
+};
+window.tagToggle=function(i){const g=tagList[i];if(tagOpen.has(g))tagOpen.delete(g);else tagOpen.add(g);renderTagStats();};
+window.tagRename=async function(i){
+  const old=tagList[i];const v=(prompt('새 이름',old)||'').trim();if(!v||v===old)return;
+  if(tagList.includes(v)){toast('이미 있는 이름이에요');return;}
+  tagList[i]=v;await saveCats();
+  for(const [col,arr] of [['cardtx',cardTx],['banklog',bankTx]])for(const t of arr.filter(x=>(x.tags||[]).includes(old))){
+    try{await updateDoc(doc(db,'users',uid,col,t.id),{tags:(t.tags||[]).map(g=>g===old?v:g)});}catch(e){}
+  }
+  if(brushTag===old)brushTag=v;renderCards();toast('이름을 바꿨어요 ✓');
+};
+window.tagDelete=async function(i){
+  const g=tagList[i];
+  if(!confirm(`🏷 ${g} 를 지울까요?\n붙어 있던 꼬리표만 떼어지고, 결제·입출금 기록과 원래 분류는 그대로예요.`))return;
+  tagList.splice(i,1);await saveCats();
+  for(const [col,arr] of [['cardtx',cardTx],['banklog',bankTx]])for(const t of arr.filter(x=>(x.tags||[]).includes(g))){
+    try{await updateDoc(doc(db,'users',uid,col,t.id),{tags:arrayRemove(g)});}catch(e){}
+  }
+  if(brushTag===g)brushTag='';renderCards();toast('지웠어요');
+};
+function renderTagStats(){
+  const el=document.getElementById('tagStats');if(!el)return;
+  if(!tagList.length){el.innerHTML='';return;}
+  const md=d=>{const x=new Date(d);return `${x.getMonth()+1}/${x.getDate()}`;};
+  el.innerHTML=`<div class="fcard"><div class="fcard-head cd-head"><span class="cd-name">🏷 별도 분류 합계</span></div>`+tagList.map((g,i)=>{
+    const items=[...cardTx.filter(t=>!t.excl&&(t.tags||[]).includes(g)).map(t=>({at:t.at||new Date(t.date).getTime(),name:t.merchant,kind:'💳 '+(t.card||''),amt:t.amount||0,sign:1})),
+      ...bankTx.filter(t=>!t.excl&&(t.tags||[]).includes(g)).map(t=>({at:t.at||new Date(t.date).getTime(),name:bankLabel(t)||t.memo||t.type,kind:'🏦 '+bankOf(t)+' '+t.type,amt:t.amount||0,sign:t.type==='입금'?-1:1}))]
+      .sort((a,b)=>a.at-b.at);
+    const tot=items.reduce((s,x)=>s+x.sign*x.amt,0);
+    const range=items.length?(md(items[0].at)===md(items[items.length-1].at)?md(items[0].at):`${md(items[0].at)}~${md(items[items.length-1].at)}`):'';
+    const op=tagOpen.has(g);
+    return `<div class="cs-row cs-tap${op?' open':''}" onclick="tagToggle(${i})"><span class="cs-name"><span style="color:#0d9488">${op?'▾':'▸'}</span> 🏷 ${esc(g)}</span><span class="cs-val">${fmt(tot)}</span><span class="cs-sub">${items.length?`${range} · ${items.length}건`:'아직 붙인 내역이 없어요'}</span></div>`+
+      (op?`<div class="cs-det">`+items.map(x=>{const dd=new Date(x.at);return `<div class="cs-det-row"><span class="cs-det-d">${dd.getMonth()+1}/${dd.getDate()}</span><span class="cs-det-n">${esc(x.name||'')}<small>${esc(x.kind)}</small></span><span class="cs-det-a${x.sign<0?' bk-in':''}">${x.sign<0?'-':''}${fmt(x.amt)}</span></div>`;}).join('')+
+        `<div style="display:flex;gap:6px;justify-content:flex-end;margin:6px 0 4px"><button class="cat-sm ghost" style="padding:4px 10px;font-size:12px" onclick="event.stopPropagation();tagRename(${i})">이름 바꾸기</button><button class="cat-sm ghost" style="padding:4px 10px;font-size:12px;color:#dc2626" onclick="event.stopPropagation();tagDelete(${i})">지우기</button></div></div>`:'');
+  }).join('')+`</div>`;
+}
+
 // ── ✂ 입출금 나누기: 한 번에 나간(들어온) 돈을 여러 분류로. 원래 기록에 splits[{amount,grp,cat}]만 붙임 ──
 // 은행 합계·위젯은 원래 금액 그대로, 리포트·항목별 통계는 나눈 금액대로
 let spEdit=null,spMode=false;
 // 은행 머리글의 ✂ 나누기: 켜면 내역마다 ✂ 버튼이 나오고, 누른 내역을 나눔
 window.toggleSpMode=function(ev){if(ev){ev.preventDefault();ev.stopPropagation();}
-  spMode=!spMode;if(spMode){brushCat='';brushClear=false;brushExcl=false;toast('나눌 내역의 ✂ 나누기 버튼을 누르세요');}renderCards();};
+  spMode=!spMode;if(spMode){brushCat='';brushClear=false;brushExcl=false;brushTag='';toast('나눌 내역의 ✂ 나누기 버튼을 누르세요');}renderCards();};
 window.openSplit=function(id){
   const t=bankTx.find(x=>x.id===id);if(!t||!t.amount)return;
   const rows=t.splits&&t.splits.length?t.splits.map(x=>({amount:+x.amount||0,grp:x.grp||'',cat:x.cat||''}))
