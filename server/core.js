@@ -40,7 +40,7 @@ function parseTossNoti(title, text) {
   const inst=rest.match(/\(([^()]*)\)\s*$/)||rest.match(/\(((?:일시불|[^()]*할부|\d+\s*개월)[^()]*)\)/);
   const merchant = (inst ? rest.slice(0, inst.index) : rest).trim();
   if (!card) return null;
-  return { amount, card, merchant: merchant || '(가맹점 없음)', plan: inst ? inst[1].trim() : '', cancel: /취소/.test(all) };
+  return { amount, card, merchant: merchant || '(가맹점 없음)', plan: inst ? inst[1].trim() : '', src: sep === '|' ? 'toss' : 'tosspay', cancel: /취소/.test(all) };
 }
 function parseWalletNoti(title, text) {
   title = String(title || '').trim(); text = String(text || '').replace(/\s+/g, ' ').trim();
@@ -50,7 +50,7 @@ function parseWalletNoti(title, text) {
   const amount = parseInt(am[1].replace(/,/g, ''), 10); if (!amount) return null;
   const card = text.slice(0, i).replace(/[•·∙*]+/g, ' ').replace(/\s+/g, ' ').trim();
   if (!card) return null;
-  return { amount, card, merchant: title || '(가맹점 없음)', plan: '', cancel: /환불|취소/.test(text) };
+  return { amount, card, merchant: title || '(가맹점 없음)', plan: '', src: 'wallet', cancel: /환불|취소/.test(text) };
 }
 const WALLET_DEFAULT_NAMES = [[/^Redot Card/i, '레드카드']];
 // RedotPay 앱 알림: 제목 "Transaction successful" / 내용 "Card 0000 transaction successful 가맹점명 12000.00KRW"
@@ -66,7 +66,19 @@ function parseRedotNoti(title,text){
   const body=String(text||'').replace(/\s+/g,' ').trim();
   const mm=body.match(/(?:successful(?:ly)?|completed?|approved|refunded|refund|reversed|cancell?ed)\s*:?\s*(.*?)\s*(?:KRW\s*)?[₩]?\s*[\d,]+(?:\.\d+)?\s*(?:KRW)?\s*$/i);
   const merchant=(mm&&mm[1]||'').replace(/^(successful(ly)?|completed?|approved)\s+/i,'').replace(/^(at|to|from)\s+/i,'').trim();
-  return{amount,card:'Redot Card '+cm[1],merchant:merchant||'(가맹점 없음)',plan:'',cancel:/refund|revers|cancel/i.test(all)};
+  return{amount,card:'Redot Card '+cm[1],merchant:merchant||'(가맹점 없음)',plan:'',src:'redot',cancel:/refund|revers|cancel/i.test(all)};
+}
+
+// 같은 결제인지 판단(앱 index.html과 서버 server/core.js가 같은 규칙이어야 함)
+// - 기록마다 어느 앱 알림이 왔는지 srcs:{알림종류:알림id}로 남김. 같은 카드·금액이 5분 이내라도 '다른 앱' 알림일 때만 같은 결제로 봄
+// - 같은 앱에서 또 온 알림은 새 결제. 단 30초 안에 가맹점까지 같으면 알림이 두 번 뜬 것으로 봄
+// - srcs가 없는 기록(예전 기록·직접 입력)은 전처럼 5분 이내면 같은 결제로 봄
+function findSameTx(list,src,id,p,at){
+  const near=list.filter(t=>!t.cancel&&t.id!=='auto_'+id&&Math.abs((t.at||0)-at)<5*60*1000)
+    .sort((a,b)=>Math.abs((a.at||0)-at)-Math.abs((b.at||0)-at));
+  return near.find(t=>t.srcs&&t.srcs[src]===id)
+    ||near.find(t=>t.srcs&&t.srcs[src]&&t.merchant===p.merchant&&Math.abs((t.at||0)-at)<30*1000)
+    ||near.find(t=>!t.srcs||!t.srcs[src])||null;
 }
 
 function parseBankNoti(title, text) {
@@ -130,11 +142,13 @@ async function processInboxDoc(db, uid, snap, cfg) {
     else await ref.set({ ...rec, amount: -p.amount, cancel: true });
     res = 'cancel';
   } else {
-    // 같은 결제가 다른 앱 알림으로 이미 들어왔으면(같은 카드·금액, 5분 이내) 건너뛰기
+    // 같은 결제가 다른 앱 알림으로 이미 들어왔으면 건너뛰고, 어느 앱 알림까지 왔는지만 표시
+    rec.srcs = { [p.src]: id };
     const qs = await col.where('card', '==', name).where('amount', '==', p.amount).get();
-    const dup = qs.docs.some(d => { const t = d.data(); return d.id !== ref.id && !t.cancel && Math.abs((t.at || 0) - atMs) < 5 * 60 * 1000; });
-    if (!dup) await ref.set(rec);
-    res = dup ? 'dup' : 'card';
+    const same = findSameTx(qs.docs.map(d => ({ ...d.data(), id: d.id })), p.src, id, p, atMs);
+    if (!same) await ref.set(rec);
+    else if (!same.srcs || !same.srcs[p.src]) await col.doc(same.id).update({ ['srcs.' + p.src]: id });
+    res = same ? 'dup' : 'card';
   }
   await snap.ref.delete();
   return res;
@@ -206,4 +220,4 @@ async function rebuildWidget(db, uid) {
   const key = await ensureWidgetKey(db, uid);
   await db.doc(`widget/${key}`).set(w);
 }
-module.exports = { processInboxDoc, rebuildWidget, parseTossNoti, parseWalletNoti, parseRedotNoti, parseBankNoti, splitLoc, kstDate };
+module.exports = { processInboxDoc, rebuildWidget, parseTossNoti, parseWalletNoti, parseRedotNoti, parseBankNoti, splitLoc, kstDate, findSameTx };
