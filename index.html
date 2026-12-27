@@ -759,6 +759,7 @@ html,body{font-family:var(--font);background:var(--bg);color:var(--text);min-hei
     <div class="fcard autolog-card" id="autologCard" style="display:none"></div>
     <div id="locSheetBg" class="cat-sheet-bg" style="display:none" onclick="if(event.target===this)closeLoc()"><div class="cat-sheet" id="locSheet"></div></div>
     <div id="catSheetBg" class="cat-sheet-bg" style="display:none" onclick="if(event.target===this)closeCatSheet()"><div class="cat-sheet" id="catSheet"></div></div>
+    <div id="instSheetBg" class="cat-sheet-bg" style="display:none" onclick="if(event.target===this)closeInst()"><div class="cat-sheet" id="instSheet"></div></div>
     <div id="splitSheetBg" class="cat-sheet-bg" style="display:none" onclick="if(event.target===this)closeSplit()"><div class="cat-sheet" id="splitSheet"></div></div>
   </div>
 
@@ -1272,7 +1273,8 @@ function bankParts(t){
 }
 // ── 카드 할부: 'N개월' 할부는 결제한 달을 1회차로 N개월 동안 달마다 나눠서 합계에 넣음(원금 전체는 안 넣음) ──
 // 원 단위 나머지는 마지막 회차에. 기록은 그대로 하나, 계산할 때만 달별 조각(slice)으로 펼침
-function instN(t){const m=String(t.plan||'').match(/(\d+)\s*개월/);const n=m?+m[1]:0;return n>=2&&n<=60?n:0;}
+function instN(t){if(t.inst!=null){const v=+t.inst||0;return v>=2&&v<=60?v:0;}   // 💳 할부 버튼으로 직접 정한 값(1=일시불)
+  const m=String(t.plan||'').match(/(\d+)\s*개월/);const n=m?+m[1]:0;return n>=2&&n<=60?n:0;}
 function mkAdd(k,i){let [y,m]=k.split('-').map(Number);m+=i;y+=Math.floor((m-1)/12);m=((m-1)%12+12)%12+1;return `${y}-${pad2(m)}`;}
 function cardSlices(){
   const out=[];
@@ -2279,11 +2281,11 @@ function renderCards(){
   el.innerHTML=Object.entries(by).map(([c,a])=>[c,a,a.reduce((s,t)=>s+(t.excl?0:t.amount),0)]).sort((x,y)=>y[2]-x[2]).map(([c,a,sum])=>{
     a.sort((x,y)=>(y.at||0)-(x.at||0));
     const key='card:'+c;
-    return `<details class="fcard cd-card"${cdOpen(key)} ontoggle="cdToggle(this,'${key.replace(/'/g,"\\'")}')"><summary class="fcard-head cd-head"><span class="cd-name">💳 ${esc(c)}</span><span class="cd-cnt">${a.length}건</span><span class="fcard-total">${fmt(sum)}</span></summary>`+
+    return `<details class="fcard cd-card"${cdOpen(key)} ontoggle="cdToggle(this,'${key.replace(/'/g,"\\'")}')"><summary class="fcard-head cd-head"><span class="cd-name">💳 ${esc(c)}</span><button class="bk-sp-mode${instMode?' on':''}" onclick="toggleInstMode(event)">💳 할부${instMode?' 켜짐':''}</button><span class="cd-cnt">${a.length}건</span><span class="fcard-total">${fmt(sum)}</span></summary>`+
       cdRows(key,a,t=>{const d=new Date(t.at||t.date);
         return `<div class="cd-row${t.cancel?' cancel':''}"><div class="cd-date">${d.getMonth()+1}/${d.getDate()}<br><span>${pad2(d.getHours())}:${pad2(d.getMinutes())}</span></div>`+
         `<div class="cd-mer memo-tap" onclick="editMemo('cardtx','${t.id}')">${esc(t.merchant)}${t._inst?` <span class="cd-plan">할부 ${t._inst.i}/${t._inst.n}</span>`:t.plan&&t.plan!=='일시불'?` <span class="cd-plan">${esc(t.plan)}</span>`:''}${t.cancel?' <span class="cd-plan red">취소</span>':''}${t.loc?` <span class="cd-loc" onclick="event.stopPropagation();openLoc('${t.id}')" title="결제 위치">📍</span>`:''}${t.memo?`<div class="cd-memo">📝 ${esc(t.memo)}</div>`:'<div class="cd-memo add">+ 메모</div>'}${tagLs(t)}</div>`+
-        `${catBtn('cardtx',t)}<div class="cd-amt${t._inst?' sp':''}">${fmt(t.amount)}${t._inst?`<span class="cd-inst">원금 ${fmt(t._inst.full)}<br>${t._inst.n}개월 중 ${t._inst.i}회차</span>`:''}</div><button class="tx-del" onclick="delCardTx('${t.id}')">×</button></div>`;})+
+        `${instMode&&!t.cancel?`<button class="cat-btn sp-go" onclick="openInst('${t.id}')">💳 ${t._inst?t._inst.n+'개월':'할부'}</button>`:catBtn('cardtx',t)}<div class="cd-amt${t._inst?' sp':''}">${fmt(t.amount)}${t._inst?`<span class="cd-inst">원금 ${fmt(t._inst.full)}<br>${t._inst.n}개월 중 ${t._inst.i}회차</span>`:''}</div><button class="tx-del" onclick="delCardTx('${t.id}')">×</button></div>`;})+
       `</details>`;
   }).join('');
 }
@@ -2646,7 +2648,7 @@ window.pmTlClear=async function(){
 // 합계 = 카드결제 + 출금 − 입금(환급 등). 미분류(합계 제외) 기록은 빼고 계산. 리포트·통계·위젯과는 무관
 const tagLs=t=>t.tags&&t.tags.length?`<div class="tag-ls">${t.tags.map(g=>`<span>🏷 ${esc(g)}</span>`).join('')}</div>`:'';
 const tagOpen=new Set();
-window.setBrushTag=function(i){const g=tagList[i];brushTag=brushTag===g?'':g;if(brushTag){brushCat='';brushGrp='';brushClear=false;brushExcl=false;spMode=false;}renderCards();};
+window.setBrushTag=function(i){const g=tagList[i];brushTag=brushTag===g?'':g;if(brushTag){brushCat='';brushGrp='';brushClear=false;brushExcl=false;spMode=false;instMode=false;}renderCards();};
 window.addTag=async function(){
   const v=(prompt('별도 분류 이름 (예: 양평 여행)')||'').trim();if(!v)return;
   if(tagList.includes(v)){toast('이미 있는 이름이에요');return;}
@@ -2689,12 +2691,41 @@ function renderTagStats(){
   }).join('')+`</div>`;
 }
 
+// ── 💳 할부 버튼: 카드 머리글에서 켜고 결제를 골라 개월 수를 직접 정함(알림에 할부가 안 찍혔거나 다르게 찍힌 경우) ──
+// 기록에 inst(개월 수)를 저장. 1 = 일시불(나누지 않음). '알림대로'를 고르면 inst를 지워 알림 표시('N개월')를 따름
+let instMode=false,instId=null;
+window.toggleInstMode=function(ev){if(ev){ev.preventDefault();ev.stopPropagation();}
+  instMode=!instMode;if(instMode){brushCat='';brushClear=false;brushExcl=false;brushTag='';spMode=false;toast('할부로 나눌 결제의 💳 할부 버튼을 누르세요');}renderCards();};
+window.openInst=function(id){
+  const t=cardTx.find(x=>x.id===id);if(!t)return;instId=id;
+  const cur=instN(t),fromNoti=(()=>{const m=String(t.plan||'').match(/(\d+)\s*개월/);return m?+m[1]:0;})();
+  const opts=[1,2,3,4,5,6,10,12,24,36];
+  document.getElementById('instSheet').innerHTML=
+    `<div class="cat-sheet-t">💳 할부 · ${esc(t.merchant||'')} ${fmt(t.amount||0)}</div>`+
+    `<div class="cat-sheet-s">결제한 달이 1회차예요. 고른 개월 수만큼 달마다 나눠서 합계에 들어가요.${fromNoti?`<br>알림에는 <b>${fromNoti}개월</b>로 찍혔어요.`:''}</div>`+
+    `<div class="cat-chips">${opts.map(n=>`<button class="cat-chip${(n===1?cur===0:cur===n)?' on':''}" onclick="setInst(${n})">${n===1?'일시불':n+'개월'}${n>1&&t.amount?`<small style="display:block;font-weight:400;font-size:10px">월 ${fmt(Math.trunc(t.amount/n))}</small>`:''}</button>`).join('')}`+
+      `<button class="cat-chip" onclick="setInst(-1)">직접 입력</button></div>`+
+    `<div class="cat-foot">${t.inst!=null?`<button class="cat-sm ghost" onclick="setInst(0)">알림대로 되돌리기</button>`:''}<button class="cat-sm ghost" onclick="closeInst()">닫기</button></div>`;
+  document.getElementById('instSheetBg').style.display='flex';
+};
+window.closeInst=function(){document.getElementById('instSheetBg').style.display='none';instId=null;};
+window.setInst=async function(n){
+  const id=instId;if(!id)return;
+  if(n===-1){n=parseInt(prompt('몇 개월 할부인가요? (2~60, 일시불은 1)')||'',10);if(!n||n<1||n>60){toast('1~60 사이로 넣어 주세요');return;}}
+  closeInst();
+  try{
+    await updateDoc(doc(db,'users',uid,'cardtx',id),{inst:n===0?deleteField():n});
+    try{await updateDoc(doc(db,'users',uid,'settings','autolog'),{widgetDirty:Date.now()});}catch(e){}
+    toast(n===0?'알림대로 되돌렸어요':n===1?'일시불로 바꿨어요 ✓':`${n}개월 할부로 나눴어요 ✓`);
+  }catch(e){toast('저장 실패');}
+};
+
 // ── ✂ 입출금 나누기: 한 번에 나간(들어온) 돈을 여러 분류로. 원래 기록에 splits[{amount,grp,cat}]만 붙임 ──
 // 은행 합계·위젯은 원래 금액 그대로, 리포트·항목별 통계는 나눈 금액대로
 let spEdit=null,spMode=false;
 // 은행 머리글의 ✂ 나누기: 켜면 내역마다 ✂ 버튼이 나오고, 누른 내역을 나눔
 window.toggleSpMode=function(ev){if(ev){ev.preventDefault();ev.stopPropagation();}
-  spMode=!spMode;if(spMode){brushCat='';brushClear=false;brushExcl=false;brushTag='';toast('나눌 내역의 ✂ 나누기 버튼을 누르세요');}renderCards();};
+  spMode=!spMode;if(spMode){brushCat='';brushClear=false;brushExcl=false;brushTag='';instMode=false;toast('나눌 내역의 ✂ 나누기 버튼을 누르세요');}renderCards();};
 window.openSplit=function(id){
   const t=bankTx.find(x=>x.id===id);if(!t||!t.amount)return;
   const rows=t.splits&&t.splits.length?t.splits.map(x=>({amount:+x.amount||0,grp:x.grp||'',cat:x.cat||''}))
