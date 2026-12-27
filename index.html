@@ -1750,7 +1750,7 @@ async function gistLoad(){
   try{const r=await fetch(`https://api.github.com/gists/${gistId}`,{headers:{Authorization:`token ${gistToken}`}});if(!r.ok)return;const d=await r.json();const raw=d.files?.['portfolio.json']?.content;if(!raw)return;const data=JSON.parse(raw);const imp=data.stocks||data;if(Array.isArray(imp)&&imp.length){stocks=imp;saveStocks();renderPort();}}catch{}
 }
 // ===== 배당·분배금 (키움 → Gist dividends.json) =====
-let divItems=[],divUpdated='',divY=new Date().getFullYear(),divAcct='전체',divShowAll=false;
+let divItems=[],divUpdated='',divY=new Date().getFullYear(),divAcct='전체',divShowAll=false,divPick='';   // divPick: 종목별에서 누른 종목
 async function kwRead(f){
   if(!f)return null;let raw=f.content;
   if(f.truncated&&f.raw_url){raw=await (await fetch(f.raw_url,{cache:'no-store'})).text();}
@@ -1809,6 +1809,9 @@ function divWon(n){return '₩'+Math.round(n||0).toLocaleString('ko-KR');}
 window.divYear=function(d){divY+=d;divShowAll=false;renderDiv();};
 window.divSetAcct=function(a){divAcct=a;divShowAll=false;renderDiv();};
 window.divMore=function(){divShowAll=!divShowAll;renderDiv();};
+// 종목별 막대를 누르면 아래 입금 내역이 그 종목의 월별 내역으로 바뀜. 다시 누르면 전체로
+window.divPickName=function(i){const n=(window._divNames||[])[i];if(n==null)return;divPick=divPick===n?'':n;renderDiv();
+  if(divPick)setTimeout(()=>{const e=document.getElementById('divListHead');if(e)e.scrollIntoView({behavior:'smooth',block:'start'});},30);};
 function renderDiv(){
   const card=document.getElementById('divCard');if(!card)return;
   if(!divItems.length){card.style.display='none';return;}
@@ -1821,6 +1824,8 @@ function renderDiv(){
   const maxM=Math.max(...mon,1);
   const byName={};list.forEach(x=>{byName[x.name]=(byName[x.name]||0)+(x.net||0);});
   const names=Object.entries(byName).sort((a,b)=>b[1]-a[1]);
+  if(divPick&&!byName[divPick])divPick='';          // 연도·계좌를 바꿔서 그 종목이 없으면 선택 해제
+  window._divNames=names.map(x=>x[0]);
   let h=`<div class="div-chips">${accts.map(a=>`<button class="div-chip${a===divAcct?' on':''}" onclick="divSetAcct('${a}')">${a}</button>`).join('')}</div>`;
   h+=`<div class="div-sum"><div class="div-sum-box"><div class="div-sum-label">실수령(세후)</div><div class="div-sum-val">${divWon(net)}</div></div><div class="div-sum-box"><div class="div-sum-label">세전</div><div class="div-sum-val">${divWon(gross)}</div></div><div class="div-sum-box"><div class="div-sum-label">세금</div><div class="div-sum-val">${divWon(tax)}</div></div></div>`;
   if(!list.length){h+=`<div class="div-foot">${divY}년 기록이 없어요.</div>`;}
@@ -1828,11 +1833,21 @@ function renderDiv(){
     h+=`<div class="div-sec">월별 (세후) · 월평균 ${divWon(net/Math.max(1,mon.filter(v=>v>0).length))}</div>`;
     h+=mon.map((v,i)=>`<div class="div-mon"><span class="div-mon-m">${i+1}월</span><div class="alloc-bg"><div class="alloc-fill" style="width:${(v/maxM*100).toFixed(1)}%;background:var(--accent)"></div></div><span class="div-mon-v">${v?divWon(v):'-'}</span></div>`).join('');
     h+=`<div class="div-sec" style="margin-top:10px">종목별 (세후)</div>`;
-    h+=`<div class="alloc-wrap" style="padding-top:2px">${names.map(([n,v],i)=>`<div class="alloc-row"><div class="alloc-hd"><span class="alloc-name">${n}</span><span class="alloc-pct">${divWon(v)}</span></div><div class="alloc-bg"><div class="alloc-fill" style="width:${(v/names[0][1]*100).toFixed(1)}%;background:${COLORS[i%COLORS.length]}"></div></div></div>`).join('')}</div>`;
-    h+=`<div class="div-sec">입금 내역 ${list.length}건</div>`;
-    const shown=divShowAll?list:list.slice(0,8);
-    h+=shown.map(x=>`<div class="div-row"><div class="div-row-l"><div class="div-row-name">${x.name}</div><div class="div-row-sub">${x.date.slice(5).replace('-','.')} · ${x.acct} · ${x.type}${x.fc_net?` · $${(+x.fc_net).toFixed(2)} (₩${Math.round(x.fx).toLocaleString('ko-KR')})`:''}</div></div><div class="div-row-v">${divWon(x.net)}${x.tax?`<div class="div-row-tax">세금 ${divWon(x.tax)}</div>`:''}</div></div>`).join('');
-    if(list.length>8)h+=`<button class="div-more" onclick="divMore()">${divShowAll?'접기':'전체 보기'}</button>`;
+    h+=`<div class="alloc-wrap" style="padding-top:2px">${names.map(([n,v],i)=>`<div class="alloc-row" onclick="divPickName(${i})" style="cursor:pointer;${divPick&&divPick!==n?'opacity:.4;':''}${divPick===n?'background:var(--accent-light,rgba(45,106,46,.08));border-radius:10px;margin:0 -6px;padding-left:6px;padding-right:6px;':''}"><div class="alloc-hd"><span class="alloc-name">${divPick===n?'👉 ':''}${n}</span><span class="alloc-pct">${divWon(v)}</span></div><div class="alloc-bg"><div class="alloc-fill" style="width:${(v/names[0][1]*100).toFixed(1)}%;background:${COLORS[i%COLORS.length]}"></div></div></div>`).join('')}</div>`;
+    const row=x=>`<div class="div-row"><div class="div-row-l"><div class="div-row-name">${x.name}</div><div class="div-row-sub">${x.date.slice(5).replace('-','.')} · ${x.acct} · ${x.type}${x.fc_net?` · $${(+x.fc_net).toFixed(2)} (₩${Math.round(x.fx).toLocaleString('ko-KR')})`:''}</div></div><div class="div-row-v">${divWon(x.net)}${x.tax?`<div class="div-row-tax">세금 ${divWon(x.tax)}</div>`:''}</div></div>`;
+    if(divPick){
+      // 고른 종목: 월별로 묶어서 전부
+      const pl=list.filter(x=>x.name===divPick);const pt=pl.reduce((a,x)=>a+(x.net||0),0);
+      h+=`<div class="div-sec" id="divListHead" style="display:flex;justify-content:space-between;align-items:center">👉 ${divPick} · ${pl.length}건 · ${divWon(pt)}<button class="div-chip" style="margin:0" onclick="divPickName(window._divNames.indexOf(divPick))">× 전체 보기</button></div>`;
+      const byM={};pl.forEach(x=>{const m=+x.date.slice(5,7);(byM[m]=byM[m]||[]).push(x);});
+      h+=Object.keys(byM).map(Number).sort((a,b)=>b-a).map(m=>{const a=byM[m];const ms=a.reduce((s,x)=>s+(x.net||0),0);
+        return `<div class="div-sec" style="margin:10px 0 2px;font-size:12px;display:flex;justify-content:space-between"><span>${m}월${a.length>1?` · ${a.length}건`:''}</span><span>${divWon(ms)}</span></div>`+a.map(row).join('');}).join('');
+    }else{
+      h+=`<div class="div-sec" id="divListHead">입금 내역 ${list.length}건 <span style="font-weight:400;font-size:11px">· 위 종목을 누르면 그 종목만 월별로 보여요</span></div>`;
+      const shown=divShowAll?list:list.slice(0,8);
+      h+=shown.map(row).join('');
+      if(list.length>8)h+=`<button class="div-more" onclick="divMore()">${divShowAll?'접기':'전체 보기'}</button>`;
+    }
   }
   if(divUpdated)h+=`<div class="div-foot">키움 자동기록 · 마지막 업데이트 ${divUpdated.replace('T',' ').slice(0,16)}</div>`;
   document.getElementById('divBody').innerHTML=h;
