@@ -482,6 +482,7 @@ html,body{font-family:var(--font);background:var(--bg);color:var(--text);min-hei
 .cs-bar>div{height:100%;background:var(--accent);border-radius:99px}
 .cd-memo{font-size:12px;font-weight:500;color:var(--accent);white-space:normal;word-break:break-all;margin-top:3px;line-height:1.35}
 .cd-memo.add{font-size:11px;color:var(--muted);font-weight:400}
+.cd-inst{display:block;font-size:10.5px;font-weight:600;color:var(--muted);margin-top:2px;line-height:1.35;text-align:right}
 .cd-plan{font-size:10px;font-weight:700;color:var(--blue);background:var(--blue-light);border-radius:6px;padding:1px 5px}
 .cd-loc{font-size:13px;padding:0 4px;cursor:pointer}
 .cd-plan.red{color:var(--danger);background:var(--danger-light)}
@@ -1269,9 +1270,29 @@ function bankParts(t){
   if(Array.isArray(t.splits)&&t.splits.length)return t.splits.map(x=>({cat:x.cat||'',grp:x.grp||'',amount:+x.amount||0}));
   return [{cat:t.cat||'',grp:t.grp||'',amount:t.amount||0}];
 }
+// ── 카드 할부: 'N개월' 할부는 결제한 달을 1회차로 N개월 동안 달마다 나눠서 합계에 넣음(원금 전체는 안 넣음) ──
+// 원 단위 나머지는 마지막 회차에. 기록은 그대로 하나, 계산할 때만 달별 조각(slice)으로 펼침
+function instN(t){const m=String(t.plan||'').match(/(\d+)\s*개월/);const n=m?+m[1]:0;return n>=2&&n<=60?n:0;}
+function mkAdd(k,i){let [y,m]=k.split('-').map(Number);m+=i;y+=Math.floor((m-1)/12);m=((m-1)%12+12)%12+1;return `${y}-${pad2(m)}`;}
+function cardSlices(){
+  const out=[];
+  cardTx.forEach(t=>{
+    if(!t.date)return;
+    const n=instN(t);
+    if(!n){out.push(t);return;}
+    const k0=t.date.slice(0,7),dd=Math.min(28,+t.date.slice(8,10)||1),full=t.amount||0;
+    const per=Math.trunc(full/n);
+    for(let i=0;i<n;i++){
+      const amt=i===n-1?full-per*(n-1):per;
+      const mk=mkAdd(k0,i);
+      out.push({...t,amount:amt,date:i===0?t.date:`${mk}-${pad2(dd)}`,_inst:{i:i+1,n,full}});
+    }
+  });
+  return out;
+}
 function cbExpAll(){
   const a=[];
-  cardTx.forEach(t=>{if(!t.excl&&t.date&&useCB(t.date.slice(0,7)))a.push({date:t.date,amount:t.amount||0,cat:'카드',name:RPT_CARD_NAME[t.card]||t.card||'카드'});});
+  cardSlices().forEach(t=>{if(!t.excl&&t.date&&useCB(t.date.slice(0,7)))a.push({date:t.date,amount:t.amount||0,cat:'카드',name:RPT_CARD_NAME[t.card]||t.card||'카드'});});
   bankTx.forEach(t=>{if(t.excl||!t.date||!useCB(t.date.slice(0,7)))return;
     bankParts(t).forEach(x=>{if(x.cat&&x.grp&&x.grp!=='수입')
       a.push({date:t.date,amount:bankAmt({type:t.type,amount:x.amount},'출금'),cat:x.grp,name:(RPT_ITEM_ALIAS[x.grp]||{})[x.cat]||x.cat});});});
@@ -2150,7 +2171,7 @@ function renderCatStats(){
   const el=document.getElementById('catStats');if(!el)return;
   const k=curMk();
   const inP=d=>{const m=d.slice(0,7);return csMode==='month'?m===k:csMode==='year'?(m.slice(0,4)===k.slice(0,4)&&m<=k):m<=k;};
-  const card=cardTx.filter(t=>!t.excl&&t.date&&inP(t.date));
+  const card=cardSlices().filter(t=>!t.excl&&t.date&&inP(t.date));
   const bank=bankTx.filter(t=>!t.excl&&t.date&&inP(t.date));
   // 대분류별로 먼저 나누고 그 안에서 분류항목별로 묶음 → 대분류가 다르면 같은 이름이어도 따로
   // 카드결제의 대분류는 '카드', 대분류를 안 정한 입출금은 '대분류 없음'
@@ -2235,7 +2256,7 @@ function renderCards(){
   renderCatStats();
   renderTagStats();
   const k=curMk();
-  const list=cardTx.filter(t=>t.date&&t.date.slice(0,7)===k);
+  const list=cardSlices().filter(t=>t.date&&t.date.slice(0,7)===k);   // 할부는 이번 달 회차 금액으로
   const inc=list.filter(t=>!t.excl);                 // '미분류'로 지정한 내역은 합계에서 뺌
   const total=inc.reduce((s,t)=>s+t.amount,0);
   const pays=inc.filter(t=>!t.cancel).length,exN=list.length-inc.length;
@@ -2261,13 +2282,14 @@ function renderCards(){
     return `<details class="fcard cd-card"${cdOpen(key)} ontoggle="cdToggle(this,'${key.replace(/'/g,"\\'")}')"><summary class="fcard-head cd-head"><span class="cd-name">💳 ${esc(c)}</span><span class="cd-cnt">${a.length}건</span><span class="fcard-total">${fmt(sum)}</span></summary>`+
       cdRows(key,a,t=>{const d=new Date(t.at||t.date);
         return `<div class="cd-row${t.cancel?' cancel':''}"><div class="cd-date">${d.getMonth()+1}/${d.getDate()}<br><span>${pad2(d.getHours())}:${pad2(d.getMinutes())}</span></div>`+
-        `<div class="cd-mer memo-tap" onclick="editMemo('cardtx','${t.id}')">${esc(t.merchant)}${t.plan&&t.plan!=='일시불'?` <span class="cd-plan">${esc(t.plan)}</span>`:''}${t.cancel?' <span class="cd-plan red">취소</span>':''}${t.loc?` <span class="cd-loc" onclick="event.stopPropagation();openLoc('${t.id}')" title="결제 위치">📍</span>`:''}${t.memo?`<div class="cd-memo">📝 ${esc(t.memo)}</div>`:'<div class="cd-memo add">+ 메모</div>'}${tagLs(t)}</div>`+
-        `${catBtn('cardtx',t)}<div class="cd-amt">${fmt(t.amount)}</div><button class="tx-del" onclick="delCardTx('${t.id}')">×</button></div>`;})+
+        `<div class="cd-mer memo-tap" onclick="editMemo('cardtx','${t.id}')">${esc(t.merchant)}${t._inst?` <span class="cd-plan">할부 ${t._inst.i}/${t._inst.n}</span>`:t.plan&&t.plan!=='일시불'?` <span class="cd-plan">${esc(t.plan)}</span>`:''}${t.cancel?' <span class="cd-plan red">취소</span>':''}${t.loc?` <span class="cd-loc" onclick="event.stopPropagation();openLoc('${t.id}')" title="결제 위치">📍</span>`:''}${t.memo?`<div class="cd-memo">📝 ${esc(t.memo)}</div>`:'<div class="cd-memo add">+ 메모</div>'}${tagLs(t)}</div>`+
+        `${catBtn('cardtx',t)}<div class="cd-amt${t._inst?' sp':''}">${fmt(t.amount)}${t._inst?`<span class="cd-inst">원금 ${fmt(t._inst.full)}<br>${t._inst.n}개월 중 ${t._inst.i}회차</span>`:''}</div><button class="tx-del" onclick="delCardTx('${t.id}')">×</button></div>`;})+
       `</details>`;
   }).join('');
 }
 window.delCardTx=async function(id){
-  if(!confirm('이 결제 기록을 지울까요?'))return;
+  const t0=cardTx.find(x=>x.id===id);
+  if(!confirm(t0&&instN(t0)?`이 할부 결제(${instN(t0)}개월)를 지울까요?\n모든 달의 회차가 같이 지워져요.`:'이 결제 기록을 지울까요?'))return;
   try{await deleteDoc(doc(db,'users',uid,'cardtx',id));toast('삭제됐어요');}catch(e){toast('삭제 실패');}
 };
 

@@ -172,12 +172,24 @@ async function rebuildWidget(db, uid) {
   const now = Date.now();
   const k = kstMonth(now), from = k + '-01', to = nextMonth(k) + '-01';
   const userRef = db.doc(`users/${uid}`);
-  const [cs, bs] = await Promise.all([
+  const [cs, bs, ins] = await Promise.all([
     userRef.collection('cardtx').where('date', '>=', from).where('date', '<', to).get(),
     userRef.collection('banklog').where('date', '>=', from).where('date', '<', to).get(),
+    userRef.collection('cardtx').where('plan', 'not-in', ['', '일시불']).get(),   // 할부 후보(지난 달 할부도 이번 달 회차가 있음)
   ]);
+  // 카드 할부('N개월'): 결제한 달이 1회차, N개월 동안 달마다 나눈 금액만 합계에 (앱 cardSlices()와 같은 규칙)
+  const instN = t => { const m = String(t.plan || '').match(/(\d+)\s*개월/); const n = m ? +m[1] : 0; return n >= 2 && n <= 60 ? n : 0; };
+  const mDiff = (a, b) => (+b.slice(0, 4) - +a.slice(0, 4)) * 12 + (+b.slice(5, 7) - +a.slice(5, 7));
+  const slice = t => {
+    const n = instN(t); if (!n) return t.date && t.date.slice(0, 7) === k ? t : null;
+    const i = mDiff(t.date.slice(0, 7), k); if (i < 0 || i >= n) return null;
+    const full = t.amount || 0, per = Math.trunc(full / n);
+    return { ...t, amount: i === n - 1 ? full - per * (n - 1) : per };
+  };
+  const seen = new Set(), raw = [];
+  [...cs.docs, ...ins.docs].forEach(d => { if (!seen.has(d.id)) { seen.add(d.id); raw.push(d.data()); } });
   // '미분류'(excl)로 지정한 내역은 위젯 합계에서 뺌
-  const card = cs.docs.map(d => d.data()).filter(t => !t.excl);
+  const card = raw.map(slice).filter(t => t && !t.excl);
   const bank = bs.docs.map(d => d.data()).filter(t => !t.excl);
   const total = card.reduce((s, t) => s + (t.amount || 0), 0);
   const pays = card.filter(t => !t.cancel).length, cancels = card.length - pays;
