@@ -475,6 +475,7 @@ html,body{font-family:var(--font);background:var(--bg);color:var(--text);min-hei
 .cs-det-row:last-child{border-bottom:none}
 .cs-det-d{width:34px;flex-shrink:0;color:var(--muted);font-weight:700}
 .cs-det-n{flex:1;min-width:0;font-weight:600;word-break:break-all}
+.cs-det-memo{display:block;font-size:11.5px;font-style:normal;font-weight:600;color:#b45309;margin-top:1px}
 .cs-det-n small{display:block;font-size:10px;color:var(--muted);font-weight:500}
 .cs-det-a{font-weight:800;white-space:nowrap}
 .cs-det-a.red{color:#dc2626}
@@ -2218,10 +2219,10 @@ function renderCatStats(){
       let det='';
       if(op){
         const hit=(src,t)=>t.cat===r.n&&gOf(src,t)===r.g;
-        const items=[...card.filter(t=>hit('card',t)).map(t=>({at:t.at||0,d:t.date,name:t.merchant,kind:'💳 '+(t.card||''),amt:t.amount,cls:t.cancel?' red':''})),
-          ...bank.flatMap(t=>bankParts(t).filter(x=>x.cat===r.n&&(x.grp||'')===r.g).map(x=>({at:t.at||0,d:t.date,name:(bankLabel(t)||t.memo||t.type)+(t.splits&&t.splits.length?' ✂':''),kind:'🏦 '+bankOf(t)+' '+t.type,amt:x.amount,cls:t.type==='입금'?' bk-in':''})))].sort((a,b)=>b.at-a.at);
+        const items=[...card.filter(t=>hit('card',t)).map(t=>({at:t.at||0,d:t.date,name:t.merchant,memo:t.memo,kind:'💳 '+(t.card||''),amt:t.amount,cls:t.cancel?' red':''})),
+          ...bank.flatMap(t=>bankParts(t).filter(x=>x.cat===r.n&&(x.grp||'')===r.g).map(x=>({at:t.at||0,d:t.date,name:(bankLabel(t)||t.memo||t.type)+(t.splits&&t.splits.length?' ✂':''),memo:bankLabel(t)?t.memo:'',kind:'🏦 '+bankOf(t)+' '+t.type,amt:x.amount,cls:t.type==='입금'?' bk-in':''})))].sort((a,b)=>b.at-a.at);
         det=`<div class="cs-det">`+items.map(x=>{const dd=new Date(x.at||x.d);
-          return `<div class="cs-det-row"><span class="cs-det-d">${csMode==='month'?'':`${String(dd.getFullYear()).slice(2)}.`}${dd.getMonth()+1}/${dd.getDate()}</span><span class="cs-det-n">${esc(x.name||'')}<small>${esc(x.kind)}</small></span><span class="cs-det-a${x.cls}">${fmt(x.amt)}</span></div>`;}).join('')+`</div>`;
+          return `<div class="cs-det-row"><span class="cs-det-d">${csMode==='month'?'':`${String(dd.getFullYear()).slice(2)}.`}${dd.getMonth()+1}/${dd.getDate()}</span><span class="cs-det-n">${esc(x.name||'')}${x.memo?`<em class="cs-det-memo">📝 ${esc(x.memo)}</em>`:''}<small>${esc(x.kind)}</small></span><span class="cs-det-a${x.cls}">${fmt(x.amt)}</span></div>`;}).join('')+`</div>`;
       }
       return head+`<div class="cs-row cs-tap${op?' open':''}" onclick="csToggle(${ri})"><span class="cs-name"><span style="color:${GRP_COLOR[r.g]||'#9ca3af'}">${op?'▾':'▸'}</span> ${esc(r.n)}</span><span class="cs-val">${main}</span><div class="cs-bar"><div style="width:${gMax[r.g]?barV(r)/gMax[r.g]*100:0}%;background:${GRP_COLOR[r.g]||'#9ca3af'}"></div></div><span class="cs-sub">${r.cnt}건 · ${parts.join(' · ')}${pct}</span></div>`+det;
     }).join('');
@@ -2679,14 +2680,14 @@ function renderTagStats(){
   if(!tagList.length){el.innerHTML='';return;}
   const md=d=>{const x=new Date(d);return `${x.getMonth()+1}/${x.getDate()}`;};
   el.innerHTML=`<div class="fcard"><div class="fcard-head cd-head"><span class="cd-name">🏷 별도 분류 합계</span></div>`+tagList.map((g,i)=>{
-    const items=[...cardTx.filter(t=>!t.excl&&(t.tags||[]).includes(g)).map(t=>({at:t.at||new Date(t.date).getTime(),name:t.merchant,kind:'💳 '+(t.card||''),amt:t.amount||0,sign:1})),
-      ...bankTx.filter(t=>!t.excl&&(t.tags||[]).includes(g)).map(t=>({at:t.at||new Date(t.date).getTime(),name:bankLabel(t)||t.memo||t.type,kind:'🏦 '+bankOf(t)+' '+t.type,amt:t.amount||0,sign:t.type==='입금'?-1:1}))]
+    const items=[...cardTx.filter(t=>!t.excl&&(t.tags||[]).includes(g)).map(t=>({at:t.at||new Date(t.date).getTime(),name:t.merchant,memo:t.memo,kind:'💳 '+(t.card||''),amt:t.amount||0,sign:1})),
+      ...bankTx.filter(t=>!t.excl&&(t.tags||[]).includes(g)).map(t=>({at:t.at||new Date(t.date).getTime(),name:bankLabel(t)||t.memo||t.type,memo:bankLabel(t)?t.memo:'',kind:'🏦 '+bankOf(t)+' '+t.type,amt:t.amount||0,sign:t.type==='입금'?-1:1}))]
       .sort((a,b)=>a.at-b.at);
     const tot=items.reduce((s,x)=>s+x.sign*x.amt,0);
     const range=items.length?(md(items[0].at)===md(items[items.length-1].at)?md(items[0].at):`${md(items[0].at)}~${md(items[items.length-1].at)}`):'';
     const op=tagOpen.has(g);
     return `<div class="cs-row cs-tap${op?' open':''}" onclick="tagToggle(${i})"><span class="cs-name"><span style="color:#0d9488">${op?'▾':'▸'}</span> 🏷 ${esc(g)}</span><span class="cs-val">${fmt(tot)}</span><span class="cs-sub">${items.length?`${range} · ${items.length}건`:'아직 붙인 내역이 없어요'}</span></div>`+
-      (op?`<div class="cs-det">`+items.map(x=>{const dd=new Date(x.at);return `<div class="cs-det-row"><span class="cs-det-d">${dd.getMonth()+1}/${dd.getDate()}</span><span class="cs-det-n">${esc(x.name||'')}<small>${esc(x.kind)}</small></span><span class="cs-det-a${x.sign<0?' bk-in':''}">${x.sign<0?'-':''}${fmt(x.amt)}</span></div>`;}).join('')+
+      (op?`<div class="cs-det">`+items.map(x=>{const dd=new Date(x.at);return `<div class="cs-det-row"><span class="cs-det-d">${dd.getMonth()+1}/${dd.getDate()}</span><span class="cs-det-n">${esc(x.name||'')}${x.memo?`<em class="cs-det-memo">📝 ${esc(x.memo)}</em>`:''}<small>${esc(x.kind)}</small></span><span class="cs-det-a${x.sign<0?' bk-in':''}">${x.sign<0?'-':''}${fmt(x.amt)}</span></div>`;}).join('')+
         `<div style="display:flex;gap:6px;justify-content:flex-end;margin:6px 0 4px"><button class="cat-sm ghost" style="padding:4px 10px;font-size:12px" onclick="event.stopPropagation();tagRename(${i})">이름 바꾸기</button><button class="cat-sm ghost" style="padding:4px 10px;font-size:12px;color:#dc2626" onclick="event.stopPropagation();tagDelete(${i})">지우기</button></div></div>`:'');
   }).join('')+`</div>`;
 }
