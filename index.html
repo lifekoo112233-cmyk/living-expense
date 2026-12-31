@@ -395,6 +395,8 @@ html,body{font-family:var(--font);background:var(--bg);color:var(--text);min-hei
 .cd-sum-s{font-size:12px;color:var(--muted);font-weight:500}
 .cd-sum-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .cd-sum3{min-width:0}
+.cd-jump{cursor:pointer;border-radius:8px;-webkit-tap-highlight-color:transparent}
+.cd-jump:active{background:rgba(0,0,0,.07)}
 .cd-sum-c{display:flex;justify-content:space-between;gap:4px;font-size:11px;color:var(--muted);font-weight:600;line-height:1.45}
 .cd-sum-c span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cd-sum-c b{color:var(--text);font-weight:700;white-space:nowrap}
@@ -1952,7 +1954,7 @@ function renderBankSection(){
     const out=a.filter(t=>!t.excl&&t.type==='출금').reduce((s,t)=>s+(t.amount||0),0);
     const inn=a.filter(t=>!t.excl&&t.type==='입금').reduce((s,t)=>s+(t.amount||0),0);
     const key='bank:'+b;
-    return `<details class="fcard cd-card"${cdOpen(key)} ontoggle="cdToggle(this,'${key}')"><summary class="fcard-head cd-head"><span class="cd-name">🏦 ${b}</span><button class="bk-sp-mode${spMode?' on':''}" onclick="toggleSpMode(event)">✂ 나누기${spMode?' 켜짐':''}</button><span class="cd-cnt">${a.length}건</span><span class="bk-sum"><span class="bk-in">입금 ${fmt(inn)}</span> · <span class="bk-out">출금 ${fmt(out)}</span></span></summary>`+
+    return `<details class="fcard cd-card" data-key="${key}"${cdOpen(key)} ontoggle="cdToggle(this,'${key}')"><summary class="fcard-head cd-head"><span class="cd-name">🏦 ${b}</span><button class="bk-sp-mode${spMode?' on':''}" onclick="toggleSpMode(event)">✂ 나누기${spMode?' 켜짐':''}</button><span class="cd-cnt">${a.length}건</span><span class="bk-sum"><span class="bk-in">입금 ${fmt(inn)}</span> · <span class="bk-out">출금 ${fmt(out)}</span></span></summary>`+
       cdRows(key,a,t=>{const d=new Date(t.at||t.date);const l=bankLabel(t);
       return `<div class="cd-row bk-row"><div class="cd-date">${d.getMonth()+1}/${d.getDate()}<br><span>${pad2(d.getHours())}:${pad2(d.getMinutes())}</span></div>`+
         `<div class="cd-mer memo-tap" onclick="editMemo('banklog','${t.id}')"><div><span class="bk-type ${t.type==='입금'?'in':'out'}">${t.type}</span> ${l?`<b>${esc(l)}</b>`:''}</div>${t.memo?`<div class="cd-memo">📝 ${esc(t.memo)}</div>`:'<div class="cd-memo add">+ 메모</div>'}${tagLs(t)}<div class="bk-raw">${esc(t.raw)}</div></div>`+
@@ -2253,6 +2255,16 @@ function listenCardTx(){
     if(curPage===3)renderReport(false);
   },e=>console.warn('cardtx',e));
 }
+// 맨 위 요약 칸(카드·은행)을 누르면 그 내역으로 바로 내려감. 접혀 있으면 펼침
+document.getElementById('cardSummary').addEventListener('click',e=>{
+  const g=e.target.closest('[data-go]');if(!g)return;
+  const go=g.dataset.go,all=[...document.querySelectorAll('#cardList [data-key],#bankList [data-key]')];
+  const hit=go==='cards'?all.find(d=>d.dataset.key.startsWith('card:')):all.find(d=>d.dataset.key===go);
+  if(!hit){toast('이 달에는 내역이 없어요');return;}
+  hit.open=true;
+  const bar=document.querySelector('.topbar');
+  window.scrollTo({top:Math.max(0,window.scrollY+hit.getBoundingClientRect().top-(bar?bar.offsetHeight:0)-8),behavior:'smooth'});
+});
 function renderCards(){
   renderCatBar();
   renderBankSection();
@@ -2269,11 +2281,11 @@ function renderCards(){
   const bk=bankTx.filter(t=>!t.excl&&t.date&&t.date.slice(0,7)===k);
   const bSum=b=>{const a=bk.filter(t=>bankOf(t)===b);
     const inn=a.filter(t=>t.type==='입금').reduce((s,t)=>s+(t.amount||0),0),out=a.filter(t=>t.type==='출금').reduce((s,t)=>s+(t.amount||0),0);
-    return `<div class="cd-sum3"><div class="cd-sum-l">🏦 ${b==='농협'?'농협은행':b}</div><div class="cd-sum3-v bk-out wrap"><span class="cd-sum3-k">출금</span> <span class="nw">${fmt(out)}</span></div><div class="cd-sum-s"><span class="bk-in">입금 ${fmt(inn)}</span><br>${a.length}건</div></div>`;};
+    return `<div class="cd-sum3 cd-jump" role="button" data-go="bank:${b}"><div class="cd-sum-l">🏦 ${b==='농협'?'농협은행':b}</div><div class="cd-sum3-v bk-out wrap"><span class="cd-sum3-k">출금</span> <span class="nw">${fmt(out)}</span></div><div class="cd-sum-s"><span class="bk-in">입금 ${fmt(inn)}</span><br>${a.length}건</div></div>`;};
   document.getElementById('cardSummary').innerHTML=
     `<div class="cd-sum"><div class="cd-sum-grid">`+
-    `<div class="cd-sum3"><div class="cd-sum-l">💳 ${mLabel} 카드결제</div><div class="cd-sum3-v">${fmt(total)}</div>`+
-    (cSums.length?cSums.map(([c,sum,n])=>`<div class="cd-sum-c"><span>${esc(c)}</span><b>${fmt(sum)}</b></div>`).join(''):'')+
+    `<div class="cd-sum3 cd-jump" role="button" data-go="cards"><div class="cd-sum-l">💳 ${mLabel} 카드결제</div><div class="cd-sum3-v">${fmt(total)}</div>`+
+    (cSums.length?cSums.map(([c,sum,n])=>`<div class="cd-sum-c cd-jump" role="button" data-go="card:${esc(c)}"><span>${esc(c)}</span><b>${fmt(sum)}</b></div>`).join(''):'')+
     `<div class="cd-sum-s">${pays}건${inc.length-pays?` · 취소 ${inc.length-pays}건`:''}${exN?` · 제외 ${exN}건`:''}</div></div>`+
     bSum('국민은행')+bSum('농협')+`</div></div>`;
   const el=document.getElementById('cardList');
@@ -2282,7 +2294,7 @@ function renderCards(){
   el.innerHTML=Object.entries(by).map(([c,a])=>[c,a,a.reduce((s,t)=>s+(t.excl?0:t.amount),0)]).sort((x,y)=>y[2]-x[2]).map(([c,a,sum])=>{
     a.sort((x,y)=>(y.at||0)-(x.at||0));
     const key='card:'+c;
-    return `<details class="fcard cd-card"${cdOpen(key)} ontoggle="cdToggle(this,'${key.replace(/'/g,"\\'")}')"><summary class="fcard-head cd-head"><span class="cd-name">💳 ${esc(c)}</span><button class="bk-sp-mode${instMode?' on':''}" onclick="toggleInstMode(event)">💳 할부${instMode?' 켜짐':''}</button><span class="cd-cnt">${a.length}건</span><span class="fcard-total">${fmt(sum)}</span></summary>`+
+    return `<details class="fcard cd-card" data-key="${esc(key)}"${cdOpen(key)} ontoggle="cdToggle(this,'${key.replace(/'/g,"\\'")}')"><summary class="fcard-head cd-head"><span class="cd-name">💳 ${esc(c)}</span><button class="bk-sp-mode${instMode?' on':''}" onclick="toggleInstMode(event)">💳 할부${instMode?' 켜짐':''}</button><span class="cd-cnt">${a.length}건</span><span class="fcard-total">${fmt(sum)}</span></summary>`+
       cdRows(key,a,t=>{const d=new Date(t.at||t.date);
         return `<div class="cd-row${t.cancel?' cancel':''}"><div class="cd-date">${d.getMonth()+1}/${d.getDate()}<br><span>${pad2(d.getHours())}:${pad2(d.getMinutes())}</span></div>`+
         `<div class="cd-mer memo-tap" onclick="editMemo('cardtx','${t.id}')">${esc(t.merchant)}${t._inst?` <span class="cd-plan">할부 ${t._inst.i}/${t._inst.n}</span>`:t.plan&&t.plan!=='일시불'?` <span class="cd-plan">${esc(t.plan)}</span>`:''}${t.cancel?' <span class="cd-plan red">취소</span>':''}${t.loc?` <span class="cd-loc" onclick="event.stopPropagation();openLoc('${t.id}')" title="결제 위치">📍</span>`:''}${t.memo?`<div class="cd-memo">📝 ${esc(t.memo)}</div>`:'<div class="cd-memo add">+ 메모</div>'}${tagLs(t)}</div>`+
