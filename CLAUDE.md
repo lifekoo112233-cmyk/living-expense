@@ -26,7 +26,6 @@
 - 포트폴리오: localStorage(`stocks_v…`) + **GitHub Gist 백업**(`portfolio.json`). Firestore로 옮기지 않기로 결정
 - 배당·보유종목: 증권사 API 스크립트(사용자 PC에서 매일 실행, 이 저장소에 없음)가 Gist `dividends.json`/`holdings.json`에 기록 → 앱이 읽음
 - localStorage: `gist_id`, `gist_token`, `div_gist_id`, `fx_rate`, `last_page`, `catbar_fold`, `pm_tl` 등
-- ✍️ 입출금 직접 입력(알림 안 오는 통장·이자 등): `banklog`에 `manual:true, bank:'은행 이름'`으로 저장 → `bankOf()`가 `bank` 우선(앱·서버), 그 은행 이름으로 입출금 목록에 따로 나옴(위젯의 국민·농협 합계엔 안 섞임)
 - 맨 위 요약 칸(카드결제·카드 이름·국민은행·농협은행)을 누르면 그 내역으로 스크롤(`data-go` → `data-key`), 접혀 있으면 펼침
 - 결제 지도(카드/입출금 탭 🗺): Leaflet+OpenStreetMap(unpkg에서 열 때 불러옴). 구글 타임라인 내보내기 파일은 **폰 IndexedDB(`le_timeline`)에만** 저장, 서버에 올리지 않음
 
