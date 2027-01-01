@@ -97,6 +97,7 @@ function parseBankNoti(title, text) {
 }
 const BANKS = [['농협', /농협|NH|nonghyup/i], ['국민은행', /KB|국민(?!연금|건강|카드)|스타뱅킹/i]];
 function bankOf(t) {
+  if (t.bank) return t.bank;   // 앱에서 직접 입력한 기록(카카오뱅크 등)은 적은 은행 이름 — 위젯의 국민·농협 합계에 안 섞임
   const raw = String(t.raw || ''); let best = '', bi = 1e9;
   BANKS.forEach(([n, re]) => { const i = raw.search(re); if (i >= 0 && i < bi) { bi = i; best = n; } });
   return best || '국민은행';
